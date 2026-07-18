@@ -1,0 +1,57 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# UStack — Development Compose (hot reload)
+# Usage:
+#   cp .env.example .env   # fill in your secrets
+#   docker compose -f docker-compose.dev.yml up
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ustack
+      POSTGRES_USER: ustack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ustack -d ustack"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://ustack:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/ustack
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-in-production}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-in-production}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      BLINK_API_KEY: ${BLINK_API_KEY:-}
+      BLINK_WEBHOOK_SECRET: ${BLINK_WEBHOOK_SECRET:-}
+      BLINK_WALLET_ID: ${BLINK_WALLET_ID:-}
+      RESERVE_BLINK_API_KEY: ${RESERVE_BLINK_API_KEY:-}
+      RESERVE_BLINK_WALLET_ID: ${RESERVE_BLINK_WALLET_ID:-}
+      LIPILA_API_KEY: ${LIPILA_API_KEY:-}
+      LIPILA_WEBHOOK_SECRET: ${LIPILA_WEBHOOK_SECRET:-}
+    volumes:
+      # Mount source for hot reload — node_modules stays in the container
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "5000:5000"
+
+volumes:
+  postgres_dev_data:
