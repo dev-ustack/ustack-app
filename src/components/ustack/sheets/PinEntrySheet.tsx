@@ -75,9 +75,7 @@ export function PinEntrySheet({ open, onClose, onAuthorized, title = "Confirm", 
           {security?.biometricEnabled && (
             <button
               onClick={() => {
-                // On Capacitor native, trigger biometric auth
-                // On web, just show message
-                setError("Biometric auth is available in the mobile app.");
+                setError("Biometric login is not yet supported in this browser.");
               }}
               className="mt-2 flex items-center gap-2 text-sm text-muted-foreground py-3 px-5 rounded-2xl glass"
             >

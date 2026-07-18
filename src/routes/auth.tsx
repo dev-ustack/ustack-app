@@ -114,9 +114,9 @@ function Auth() {
 
                 <div className="mt-6 grid grid-cols-3 gap-2">
                   {[
-                    { icon: ShieldCheck, label: "Non-custodial" },
+                    { icon: ShieldCheck, label: "Safe" },
                     { icon: Bitcoin, label: "Bitcoin only" },
-                    { icon: Fingerprint, label: "Biometric" },
+                    { icon: Fingerprint, label: "Secure" },
                   ].map(({ icon: Icon, label }) => (
                     <div key={label} className="glass rounded-2xl p-3 flex flex-col items-center gap-1.5">
                       <Icon className="w-4 h-4 text-[oklch(0.78_0.14_190)]" />
