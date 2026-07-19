@@ -6,6 +6,7 @@ import { startPriceLoop } from "./lib/api/price-loop.server";
 import { handleTreasuryApi } from "./lib/api/treasury-api.server";
 import { handleBlinkWebhook, handleLipilaWebhook } from "./lib/api/webhook-handlers.server";
 import { recoverStuckWithdrawals } from "./lib/api/recovery.server";
+import { handleMobileApi } from "./lib/api/mobile-rest.server";
 
 // Start the price watch + treasury protection loop on server boot
 startPriceLoop();
@@ -51,6 +52,11 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+
+      // Mobile REST API — all /api/mobile/* routes
+      if (url.pathname.startsWith("/api/mobile")) {
+        return await handleMobileApi(request, url.pathname);
+      }
 
       // Handle treasury API routes directly (createAPIFileRoute doesn't work in Vite dev mode)
       if (url.pathname.startsWith("/api/treasury-")) {
