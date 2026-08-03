@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -11,48 +11,90 @@ import { api, fmtSats, LightningInvoice } from '@/lib/api';
 import { Colors } from '@/constants/colors';
 
 type Tab = 'lightning' | 'mobile_money';
-type Step = 'input' | 'invoice' | 'success';
+type LnStep = 'input' | 'invoice';
+type MomoStep = 'input' | 'waiting' | 'confirmed' | 'failed';
 
 const PROVIDERS = [
-  { key: 'airtel', label: 'Airtel Money', icon: 'phone-portrait-outline' as const },
-  { key: 'mtn', label: 'MTN Mobile Money', icon: 'phone-portrait-outline' as const },
-  { key: 'zamtel', label: 'Zamtel Kwacha', icon: 'phone-portrait-outline' as const },
+  { key: 'airtel', label: 'Airtel Money' },
+  { key: 'mtn',   label: 'MTN Mobile Money' },
+  { key: 'zamtel', label: 'Zamtel Kwacha' },
 ];
+
+// Poll interval for MoMo confirmation (ms)
+const MOMO_POLL_MS = 5_000;
 
 export default function DepositScreen() {
   const insets = useSafeAreaInsets();
   const { vaultId } = useLocalSearchParams<{ vaultId?: string }>();
+  const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('lightning');
 
-  // Lightning state
-  const [lnStep, setLnStep] = useState<Step>('input');
+  // ── Lightning state ─────────────────────────────────────────────────────
+  const [lnStep, setLnStep] = useState<LnStep>('input');
   const [lnSats, setLnSats] = useState('');
   const [lnLoading, setLnLoading] = useState(false);
   const [lnInvoice, setLnInvoice] = useState<LightningInvoice | null>(null);
   const [lnStatus, setLnStatus] = useState<'pending' | 'confirmed' | 'failed'>('pending');
 
-  // Mobile money state
+  // ── Mobile Money state ──────────────────────────────────────────────────
   const [momoPhone, setMomoPhone] = useState('');
   const [momoSats, setMomoSats] = useState('');
   const [momoProvider, setMomoProvider] = useState('airtel');
   const [momoLoading, setMomoLoading] = useState(false);
-  const [momoSuccess, setMomoSuccess] = useState(false);
+  const [momoStep, setMomoStep] = useState<MomoStep>('input');
+  const [momoTxId, setMomoTxId] = useState<string | null>(null);
+  const [momoAmountSats, setMomoAmountSats] = useState(0);
+  const [momoAmountZmw, setMomoAmountZmw] = useState(0);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { data: price } = useQuery({ queryKey: ['/price'], queryFn: api.price });
 
-  // Poll invoice status
+  // ── Poll Lightning invoice status ───────────────────────────────────────
   useEffect(() => {
     if (!lnInvoice || lnStatus !== 'pending') return;
     const interval = setInterval(async () => {
       try {
         const res = await api.invoiceStatus(lnInvoice.paymentHash);
-        if (res.status === 'confirmed') { setLnStatus('confirmed'); clearInterval(interval); }
+        if (res.status === 'confirmed') {
+          setLnStatus('confirmed');
+          clearInterval(interval);
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          qc.invalidateQueries({ queryKey: ['/wallet'] });
+          qc.invalidateQueries({ queryKey: ['/activity'] });
+        }
         if (res.status === 'failed') { setLnStatus('failed'); clearInterval(interval); }
       } catch { /* ignore */ }
     }, 5000);
     return () => clearInterval(interval);
   }, [lnInvoice, lnStatus]);
 
+  // ── Poll MoMo deposit status ────────────────────────────────────────────
+  useEffect(() => {
+    if (momoStep !== 'waiting' || !momoTxId) return;
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await api.momoDepositStatus(momoTxId);
+        if (res.status === 'confirmed') {
+          clearInterval(pollRef.current!);
+          pollRef.current = null;
+          setMomoStep('confirmed');
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          // Refresh wallet, vault, activity so balance updates instantly
+          qc.invalidateQueries({ queryKey: ['/wallet'] });
+          qc.invalidateQueries({ queryKey: ['/activity'] });
+          qc.invalidateQueries({ queryKey: ['/notifications'] });
+          if (vaultId) qc.invalidateQueries({ queryKey: [`/vault/${vaultId}`] });
+        } else if (res.status === 'failed') {
+          clearInterval(pollRef.current!);
+          pollRef.current = null;
+          setMomoStep('failed');
+        }
+      } catch { /* network hiccup — keep polling */ }
+    }, MOMO_POLL_MS);
+    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+  }, [momoStep, momoTxId]);
+
+  // ── Handlers ────────────────────────────────────────────────────────────
   async function handleCreateInvoice() {
     const sats = parseInt(lnSats.replace(/\D/g, ''));
     if (!sats || sats < 1) { Alert.alert('Enter amount in sats'); return; }
@@ -83,7 +125,10 @@ export default function DepositScreen() {
     setMomoLoading(true);
     try {
       const res = await api.momoDeposit(momoPhone, sats, momoProvider, vaultId);
-      setMomoSuccess(true);
+      setMomoTxId(res.txId);
+      setMomoAmountSats(sats);
+      setMomoAmountZmw(res.amountZmw);
+      setMomoStep('waiting');
     } catch (e: unknown) {
       Alert.alert('Deposit failed', e instanceof Error ? e.message : 'Unknown error');
     } finally {
@@ -91,6 +136,16 @@ export default function DepositScreen() {
     }
   }
 
+  function resetMomo() {
+    setMomoStep('input');
+    setMomoTxId(null);
+    setMomoPhone('');
+    setMomoSats('');
+    setMomoAmountSats(0);
+    setMomoAmountZmw(0);
+  }
+
+  // ── Estimates ───────────────────────────────────────────────────────────
   const zmwEstimate = price && lnSats
     ? ((parseInt(lnSats.replace(/\D/g, '')) || 0) / 100_000_000 * price.priceZmw).toFixed(2)
     : null;
@@ -131,7 +186,7 @@ export default function DepositScreen() {
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
 
-        {/* ── Lightning tab ─────────────────────────────────────────────────── */}
+        {/* ── Lightning tab ────────────────────────────────────────────────── */}
         {tab === 'lightning' && (
           <>
             {lnStep === 'input' && (
@@ -229,21 +284,12 @@ export default function DepositScreen() {
           </>
         )}
 
-        {/* ── Mobile Money tab ──────────────────────────────────────────────── */}
+        {/* ── Mobile Money tab ─────────────────────────────────────────────── */}
         {tab === 'mobile_money' && (
           <View style={styles.section}>
-            {momoSuccess ? (
-              <View style={styles.successWrap}>
-                <View style={styles.successIcon}>
-                  <Ionicons name="checkmark-circle-outline" size={56} color={Colors.accent} />
-                </View>
-                <Text style={styles.successTitle}>Request sent!</Text>
-                <Text style={styles.successSub}>You'll receive a prompt on your phone. Approve it to complete the deposit.</Text>
-                <TouchableOpacity style={styles.doneBtn} onPress={() => router.back()}>
-                  <Text style={styles.doneBtnText}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
+
+            {/* Input */}
+            {momoStep === 'input' && (
               <>
                 <View style={styles.iconRow}>
                   <View style={[styles.iconWrap, { backgroundColor: Colors.accent + '20' }]}>
@@ -289,10 +335,16 @@ export default function DepositScreen() {
                   onChangeText={t => setMomoSats(t.replace(/\D/g, ''))}
                   keyboardType="number-pad"
                 />
-                {momoZmwEstimate && <Text style={styles.estimate}>≈ K{momoZmwEstimate} ZMW</Text>}
+                {momoZmwEstimate && (
+                  <Text style={styles.estimate}>≈ K{momoZmwEstimate} ZMW</Text>
+                )}
 
                 <TouchableOpacity
-                  style={[styles.primaryBtn, { backgroundColor: Colors.accent }, (!momoPhone || !momoSats || momoLoading) && styles.btnDisabled]}
+                  style={[
+                    styles.primaryBtn,
+                    { backgroundColor: Colors.accent },
+                    (!momoPhone || !momoSats || momoLoading) && styles.btnDisabled,
+                  ]}
                   onPress={handleMomoDeposit}
                   disabled={!momoPhone || !momoSats || momoLoading}
                 >
@@ -306,6 +358,69 @@ export default function DepositScreen() {
                 </TouchableOpacity>
               </>
             )}
+
+            {/* Waiting for user to approve USSD prompt */}
+            {momoStep === 'waiting' && (
+              <View style={styles.successWrap}>
+                <View style={[styles.successIcon, { backgroundColor: Colors.primary + '20' }]}>
+                  <ActivityIndicator size="large" color={Colors.primary} />
+                </View>
+                <Text style={styles.successTitle}>Check your phone</Text>
+                <Text style={styles.successSub}>
+                  Approve the payment prompt on {momoPhone} to deposit{'\n'}
+                  <Text style={{ color: Colors.accent, fontWeight: '700' }}>
+                    ≈ K{momoAmountZmw.toFixed(2)} ZMW
+                  </Text>
+                  {' '}→{' '}
+                  <Text style={{ color: Colors.primary, fontWeight: '700' }}>
+                    {fmtSats(momoAmountSats)}
+                  </Text>
+                </Text>
+                <View style={styles.waitingNote}>
+                  <Ionicons name="time-outline" size={14} color={Colors.mutedForeground} />
+                  <Text style={styles.waitingNoteText}>Checking for confirmation every 5 seconds…</Text>
+                </View>
+                <TouchableOpacity style={styles.ghostBtn} onPress={resetMomo}>
+                  <Text style={styles.ghostBtnText}>Cancel &amp; start over</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Confirmed — sats credited */}
+            {momoStep === 'confirmed' && (
+              <View style={styles.successWrap}>
+                <View style={styles.successIcon}>
+                  <Ionicons name="checkmark-circle-outline" size={56} color={Colors.accent} />
+                </View>
+                <Text style={styles.successTitle}>Deposit confirmed!</Text>
+                <Text style={styles.successSub}>
+                  <Text style={{ color: Colors.primary, fontWeight: '700' }}>
+                    {fmtSats(momoAmountSats)}
+                  </Text>
+                  {' '}has been credited to your {vaultId ? 'vault' : 'wallet'}.
+                </Text>
+                <TouchableOpacity style={styles.doneBtn} onPress={() => router.back()}>
+                  <Text style={styles.doneBtnText}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Failed */}
+            {momoStep === 'failed' && (
+              <View style={styles.successWrap}>
+                <View style={[styles.successIcon, { backgroundColor: Colors.destructive + '20' }]}>
+                  <Ionicons name="close-circle-outline" size={56} color={Colors.destructive} />
+                </View>
+                <Text style={[styles.successTitle, { color: Colors.destructive }]}>Payment failed</Text>
+                <Text style={styles.successSub}>
+                  The payment was declined or cancelled. No funds were taken from your account.
+                </Text>
+                <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: Colors.accent, width: '100%' }]} onPress={resetMomo}>
+                  <Text style={styles.primaryBtnText}>Try Again</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
           </View>
         )}
       </ScrollView>
@@ -362,7 +477,7 @@ const styles = StyleSheet.create({
   successWrap: { alignItems: 'center', paddingTop: 40, gap: 12 },
   successIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: Colors.accent + '20', alignItems: 'center', justifyContent: 'center' },
   successTitle: { color: Colors.foreground, fontSize: 24, fontWeight: '800' },
-  successSub: { color: Colors.mutedForeground, fontSize: 15, textAlign: 'center', maxWidth: 260 },
+  successSub: { color: Colors.mutedForeground, fontSize: 15, textAlign: 'center', maxWidth: 280 },
   doneBtn: { backgroundColor: Colors.primary, borderRadius: Colors.radius, paddingVertical: 14, paddingHorizontal: 40, marginTop: 8 },
   doneBtnText: { color: Colors.primaryForeground, fontSize: 16, fontWeight: '700' },
   providerRow: { flexDirection: 'row', gap: 8 },
@@ -370,4 +485,6 @@ const styles = StyleSheet.create({
   providerBtnActive: { backgroundColor: Colors.accent + '22', borderColor: Colors.accent },
   providerBtnText: { color: Colors.mutedForeground, fontSize: 13, fontWeight: '600' },
   providerBtnTextActive: { color: Colors.accent },
+  waitingNote: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  waitingNoteText: { color: Colors.mutedForeground, fontSize: 12 },
 });

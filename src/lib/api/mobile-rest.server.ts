@@ -400,26 +400,49 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       const amountZmw = parseFloat(((amountSats / 100_000_000) * btcPriceZmw).toFixed(2));
       const externalId = `ustack-deposit-${Date.now()}-${payload.sub.slice(0, 8)}`;
 
+      // vault_id must be a column (not only in metadata) — the Lipila webhook handler
+      // reads it via RETURNING to decide whether to credit the vault or main wallet.
       const tx = await queryOne<{ id: string }>(
-        `INSERT INTO transactions(user_id,type,amount_sats,status,method,metadata) VALUES($1,'deposit',$2,'pending','mobile_money',$3) RETURNING id`,
-        [payload.sub, amountSats, JSON.stringify({ phone, provider, amountZmw, externalId, vaultId })]
+        `INSERT INTO transactions(user_id,type,amount_sats,status,method,vault_id,metadata)
+         VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4) RETURNING id`,
+        [payload.sub, amountSats, vaultId ?? null,
+         JSON.stringify({ phone, provider, amountZmw, externalId })]
       );
 
       try {
-        const result = await requestPayment({
-          phone, amount: amountZmw, provider,
-          externalId, network: provider,
-        } as Parameters<typeof requestPayment>[0]);
+        // requestPayment expects LipilaPaymentRequest: { phone, amountZmw, externalId, narration? }
+        const result = await requestPayment({ phone, amountZmw, externalId,
+          narration: `UStack Bitcoin deposit via ${provider}` });
+
+        // Store the Lipila transactionId so the webhook can match this row
+        // via metadata->>'lipilaTransactionId' as a fallback lookup key
+        await execute(
+          `UPDATE transactions SET metadata=metadata || $1::jsonb WHERE id=$2`,
+          [JSON.stringify({ lipilaTransactionId: result.transactionId }), tx!.id]
+        );
 
         return json({
           ok: true, pending: true, amountSats, amountZmw,
-          transactionId: (result as { transactionId?: string }).transactionId,
-          txId: tx!.id,
+          transactionId: result.transactionId, txId: tx!.id,
         });
       } catch (e: unknown) {
         await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [tx!.id]);
         throw e;
       }
+    }
+
+    // Status polling — lets the mobile app check if Lipila confirmed the deposit
+    if (path === "/mobile-money/deposit/status" && method === "GET") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const txId = new URL(request.url).searchParams.get("txId");
+      if (!txId) return err("txId required");
+      const tx = await queryOne<{ status: string; amount_sats: string }>(
+        `SELECT status, amount_sats FROM transactions WHERE id=$1 AND user_id=$2`,
+        [txId, payload.sub]
+      );
+      if (!tx) return err("Transaction not found", 404);
+      return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
     }
 
     // ── Activity ─────────────────────────────────────────────────────────────────

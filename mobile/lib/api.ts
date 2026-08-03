@@ -103,9 +103,11 @@ export const api = {
 
   // Mobile money
   momoDeposit: (phone: string, amountSats: number, provider: string, vaultId?: string) =>
-    apiRequest<{ ok: boolean; pending: boolean; amountZmw: number; transactionId?: string }>(
+    apiRequest<{ ok: boolean; pending: boolean; amountZmw: number; transactionId?: string; txId: string }>(
       '/mobile-money/deposit', { method: 'POST', body: JSON.stringify({ phone, amountSats, provider, vaultId }) }
     ),
+  momoDepositStatus: (txId: string) =>
+    apiRequest<{ status: string; amountSats: number }>(`/mobile-money/deposit/status?txId=${encodeURIComponent(txId)}`),
 
   // Activity
   activity: (limit = 30) => apiRequest<Activity[]>(`/activity?limit=${limit}`),
