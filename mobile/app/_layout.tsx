@@ -5,7 +5,10 @@ import { AppState, AppStateStatus, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import {
+  useFonts,
+  Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
+} from '@expo-google-fonts/inter';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 
@@ -22,32 +25,46 @@ import {
   setBadgeCount,
 } from '@/lib/notifications';
 import { api } from '@/lib/api';
-import * as Notifications from 'expo-notifications';
 
 SplashScreen.preventAutoHideAsync();
 
-// Grace period before lock triggers (ms)
+// How long the app must be in the background before requiring re-auth (ms)
 const LOCK_AFTER_BACKGROUND_MS = 30_000;
 
-// ── App lock wrapper (must be inside AuthProvider) ────────────────────────────
+// ── App lock + notification wrapper (must sit inside AuthProvider) ────────────
 
 function AppLockWrapper({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, biometricEnabled } = useAuth();
+  const { isAuthenticated, biometricEnabled, pinEnabled, isLoading } = useAuth();
   const [locked, setLocked] = useState(false);
-  const appState = useRef<AppStateStatus>(AppState.currentState);
-  const backgroundedAt = useRef<number | null>(null);
-  const lockCheckDone = useRef(false);
 
-  // Trigger lock on resume if user has been away long enough
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const backgroundedAt = useRef<number | null>(null);
+  // Prevents triggering the launch-lock more than once per session
+  const launchLockChecked = useRef(false);
+
+  // ── Lock on initial launch when biometric is already enabled ─────────────
+  useEffect(() => {
+    if (isLoading || launchLockChecked.current) return;
+    if (!isAuthenticated || !biometricEnabled) { launchLockChecked.current = true; return; }
+    launchLockChecked.current = true;
+
+    isBiometricAvailable().then((available) => {
+      if (available) setLocked(true);
+    });
+  }, [isLoading, isAuthenticated, biometricEnabled]);
+
+  // ── Lock when returning from background ──────────────────────────────────
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (nextState) => {
-      const prev = appState.current;
-      appState.current = nextState;
+      const prev = appStateRef.current;
+      appStateRef.current = nextState;
 
+      // Record when we went to background
       if (prev === 'active' && (nextState === 'background' || nextState === 'inactive')) {
         backgroundedAt.current = Date.now();
       }
 
+      // On returning to foreground, check if we need to lock
       if (nextState === 'active' && backgroundedAt.current !== null) {
         const gap = Date.now() - backgroundedAt.current;
         backgroundedAt.current = null;
@@ -61,7 +78,7 @@ function AppLockWrapper({ children }: { children: React.ReactNode }) {
     return () => sub.remove();
   }, [isAuthenticated, biometricEnabled]);
 
-  // Setup push notifications once authenticated
+  // ── Push notification setup (once, after login) ──────────────────────────
   useEffect(() => {
     if (!isAuthenticated) return;
     (async () => {
@@ -69,42 +86,31 @@ function AppLockWrapper({ children }: { children: React.ReactNode }) {
         const granted = await requestNotificationPermission();
         if (granted) {
           const token = await getExpoPushToken();
-          if (token) {
-            await api.savePushToken(token).catch(() => { /* non-critical */ });
-          }
+          if (token) await api.savePushToken(token).catch(() => {});
         }
       } catch { /* non-critical */ }
     })();
   }, [isAuthenticated]);
 
-  // Listen to incoming notifications while app is active
+  // ── Foreground notification listener ─────────────────────────────────────
   useEffect(() => {
-    const notifSub = addNotificationListener((notification) => {
-      // Refresh notification queries when a push arrives
+    const notifSub = addNotificationListener(() => {
       queryClient.invalidateQueries({ queryKey: ['/notifications'] });
     });
-
-    const responseSub = addResponseListener((response) => {
-      // On tap: navigate to activity tab
-      // Router navigation is handled naturally by expo-router
+    const responseSub = addResponseListener(() => {
       queryClient.invalidateQueries({ queryKey: ['/notifications'] });
     });
-
-    return () => {
-      notifSub.remove();
-      responseSub.remove();
-    };
+    return () => { notifSub.remove(); responseSub.remove(); };
   }, []);
-
-  function handleUnlock() {
-    setLocked(false);
-  }
 
   return (
     <View style={{ flex: 1, backgroundColor: Colors.background }}>
       {children}
       {locked && isAuthenticated && biometricEnabled && (
-        <LockScreen onUnlock={handleUnlock} />
+        <LockScreen
+          onUnlock={() => setLocked(false)}
+          pinEnabled={pinEnabled}
+        />
       )}
     </View>
   );
@@ -117,13 +123,8 @@ export default function RootLayout() {
     Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
   });
 
-  useEffect(() => {
-    SystemUI.setBackgroundColorAsync(Colors.background);
-  }, []);
-
-  useEffect(() => {
-    if (fontsLoaded || fontError) SplashScreen.hideAsync();
-  }, [fontsLoaded, fontError]);
+  useEffect(() => { SystemUI.setBackgroundColorAsync(Colors.background); }, []);
+  useEffect(() => { if (fontsLoaded || fontError) SplashScreen.hideAsync(); }, [fontsLoaded, fontError]);
 
   if (!fontsLoaded && !fontError) return null;
 

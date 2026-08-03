@@ -9,11 +9,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Colors } from '@/constants/colors';
-import { isBiometricAvailable, getBiometricType } from '@/lib/biometric';
+import { isBiometricAvailable, getBiometricType, authenticateWithBiometrics } from '@/lib/biometric';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, profile, signOut, biometricEnabled, setBiometricEnabled } = useAuth();
+  const { user, profile, signOut, biometricEnabled, setBiometricEnabled, setPinEnabled } = useAuth();
   const qc = useQueryClient();
 
   // PIN state
@@ -44,6 +44,7 @@ export default function ProfileScreen() {
     mutationFn: (pin: string) => api.setupPin(pin),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['/security'] });
+      setPinEnabled(true);
       setShowPinSetup(false);
       setPinInput('');
     },
@@ -60,17 +61,33 @@ export default function ProfileScreen() {
     if (!biometricAvailable) {
       Alert.alert(
         'Not available',
-        'Your device does not have biometric hardware or no biometrics are enrolled.'
+        'Your device does not have biometric hardware or no biometrics are enrolled in Settings.'
       );
       return;
     }
+
+    // When enabling: verify the biometric works first before saving
+    if (value) {
+      const result = await authenticateWithBiometrics(`Confirm ${biometricType} to enable app lock`);
+      if (!result.success) {
+        Alert.alert(
+          'Could not verify',
+          `${biometricType} failed. Make sure your biometrics are enrolled in device Settings.`
+        );
+        return;
+      }
+    }
+
     setBiometricLoading(true);
     try {
       await api.setBiometric(value);
       setBiometricEnabled(value);
       qc.invalidateQueries({ queryKey: ['/security'] });
+      if (value) {
+        Alert.alert('App lock enabled', `UStack will lock itself after ${'\u200b'}30 seconds in the background. Use ${biometricType} to unlock.`);
+      }
     } catch (e: any) {
-      Alert.alert('Failed to update biometric setting', e.message);
+      Alert.alert('Failed to update setting', e.message);
     } finally {
       setBiometricLoading(false);
     }

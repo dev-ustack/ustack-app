@@ -1,35 +1,55 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator,
-  StatusBar, Dimensions,
+  TextInput, KeyboardAvoidingView, Platform, Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import Logo from '@/components/Logo';
 import { authenticateWithBiometrics, getBiometricType, getBiometricIconName } from '@/lib/biometric';
+import { api } from '@/lib/api';
 
 const { height } = Dimensions.get('window');
 
 interface Props {
   onUnlock: () => void;
+  pinEnabled?: boolean;
 }
 
-export default function LockScreen({ onUnlock }: Props) {
+type ActiveView = 'biometric' | 'pin';
+
+export default function LockScreen({ onUnlock, pinEnabled = false }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [biometricType, setBiometricType] = useState<string>('Biometrics');
   const [iconName, setIconName] = useState<'finger-print-outline' | 'scan-outline' | 'lock-closed-outline'>('finger-print-outline');
+  const [activeView, setActiveView] = useState<ActiveView>('biometric');
+  const [pin, setPin] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinLoading, setPinLoading] = useState(false);
+  const didAutoTrigger = useRef(false);
 
   useEffect(() => {
+    // Load biometric label/icon first, then auto-trigger after a short delay
+    // (expo-local-authentication needs the component to be fully mounted)
     (async () => {
       const type = await getBiometricType();
       if (type) setBiometricType(type);
       const icon = await getBiometricIconName();
       setIconName(icon);
     })();
-    // Trigger biometric automatically on mount
-    triggerBiometric();
+
+    // Small delay ensures the native biometric dialog doesn't compete with
+    // React Native's own render cycle — fixes a known timing issue on iOS
+    const timer = setTimeout(() => {
+      if (!didAutoTrigger.current) {
+        didAutoTrigger.current = true;
+        triggerBiometric();
+      }
+    }, 350);
+
+    return () => clearTimeout(timer);
   }, []);
 
   async function triggerBiometric() {
@@ -42,18 +62,92 @@ export default function LockScreen({ onUnlock }: Props) {
         onUnlock();
       } else {
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        setError('Authentication failed. Try again.');
+        // 'UserCancel' means they dismissed — give them the option to try again or use PIN
+        // Any other error is a real failure
+        const cancelled = result.error === 'UserCancel' || result.error === 'SystemCancel';
+        setError(cancelled ? 'Tap to try again.' : 'Biometric failed. Try again or use your PIN.');
       }
     } finally {
       setLoading(false);
     }
   }
 
+  async function handlePinVerify() {
+    if (pin.length !== 6) { setPinError('Enter your 6-digit PIN.'); return; }
+    setPinLoading(true);
+    setPinError('');
+    try {
+      const res = await api.verifyPin(pin);
+      if (res.ok) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        onUnlock();
+      }
+    } catch (e: any) {
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPinError(e.message ?? 'Incorrect PIN.');
+      setPin('');
+    } finally {
+      setPinLoading(false);
+    }
+  }
+
+  // ── PIN view ──────────────────────────────────────────────────────────────
+
+  if (activeView === 'pin') {
+    return (
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={styles.glow} />
+
+        <View style={styles.content}>
+          <Logo size={60} />
+          <Text style={styles.appName}>UStack</Text>
+          <Text style={styles.subtitle}>Enter your PIN</Text>
+        </View>
+
+        <View style={styles.pinSection}>
+          <TextInput
+            style={styles.pinInput}
+            value={pin}
+            onChangeText={setPin}
+            keyboardType="numeric"
+            secureTextEntry
+            maxLength={6}
+            placeholder="••••••"
+            placeholderTextColor={Colors.mutedForeground}
+            autoFocus
+          />
+          {pinError ? <Text style={styles.error}>{pinError}</Text> : null}
+
+          <TouchableOpacity
+            style={[styles.primaryBtn, (pinLoading || pin.length < 6) && styles.btnDisabled]}
+            onPress={handlePinVerify}
+            disabled={pinLoading || pin.length < 6}
+          >
+            {pinLoading
+              ? <ActivityIndicator color={Colors.primaryForeground} />
+              : <Text style={styles.primaryBtnText}>Unlock</Text>
+            }
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.switchBtn}
+            onPress={() => { setActiveView('biometric'); setPin(''); setPinError(''); }}
+          >
+            <Ionicons name={iconName} size={16} color={Colors.primary} />
+            <Text style={styles.switchBtnText}>Use {biometricType} instead</Text>
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  // ── Biometric view ────────────────────────────────────────────────────────
+
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
-
-      {/* Glow */}
       <View style={styles.glow} />
 
       <View style={styles.content}>
@@ -66,8 +160,8 @@ export default function LockScreen({ onUnlock }: Props) {
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <TouchableOpacity
-          style={[styles.biometricBtn, loading && styles.btnDisabled]}
-          onPress={triggerBiometric}
+          style={[styles.primaryBtn, loading && styles.btnDisabled]}
+          onPress={() => { didAutoTrigger.current = true; triggerBiometric(); }}
           disabled={loading}
           activeOpacity={0.75}
         >
@@ -76,12 +170,22 @@ export default function LockScreen({ onUnlock }: Props) {
           ) : (
             <>
               <Ionicons name={iconName} size={24} color={Colors.primaryForeground} />
-              <Text style={styles.biometricBtnText}>
-                {error ? 'Try Again' : `Use ${biometricType}`}
+              <Text style={styles.primaryBtnText}>
+                {error ? `Try ${biometricType} Again` : `Use ${biometricType}`}
               </Text>
             </>
           )}
         </TouchableOpacity>
+
+        {pinEnabled && (
+          <TouchableOpacity
+            style={styles.switchBtn}
+            onPress={() => { setActiveView('pin'); setError(''); }}
+          >
+            <Ionicons name="keypad-outline" size={16} color={Colors.mutedForeground} />
+            <Text style={styles.switchBtnText}>Use PIN instead</Text>
+          </TouchableOpacity>
+        )}
 
         <Text style={styles.hint}>Secured by {biometricType}</Text>
       </View>
@@ -129,8 +233,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   actions: {
-    gap: 16,
+    gap: 14,
     alignItems: 'center',
+  },
+  pinSection: {
+    gap: 14,
+    paddingBottom: 16,
   },
   error: {
     color: Colors.destructive,
@@ -138,7 +246,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
   },
-  biometricBtn: {
+  primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -150,10 +258,33 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   btnDisabled: { opacity: 0.5 },
-  biometricBtnText: {
+  primaryBtnText: {
     color: Colors.primaryForeground,
     fontSize: 17,
     fontWeight: '700',
+  },
+  pinInput: {
+    backgroundColor: Colors.card,
+    borderRadius: Colors.radius,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    color: Colors.foreground,
+    fontSize: 28,
+    fontWeight: '700',
+    textAlign: 'center',
+    letterSpacing: 12,
+    paddingVertical: 18,
+  },
+  switchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+  },
+  switchBtnText: {
+    color: Colors.mutedForeground,
+    fontSize: 14,
+    fontWeight: '500',
   },
   hint: {
     color: Colors.mutedForeground,
