@@ -568,6 +568,20 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       return json({ ok: true });
     }
 
+    // ── Push token ────────────────────────────────────────────────────────────
+
+    if (path === "/notifications/push-token" && method === "POST") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const { token } = await bodyJson(request) as { token?: string };
+      if (!token) return err("Token required", 400);
+      await execute(
+        `UPDATE profiles SET push_token=$1, updated_at=NOW() WHERE user_id=$2`,
+        [token, payload.sub]
+      );
+      return json({ ok: true });
+    }
+
     return err("Not found", 404);
 
   } catch (e: unknown) {

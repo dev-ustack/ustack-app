@@ -84,6 +84,7 @@ export default function VaultDetailScreen() {
   function handleWithdraw() {
     const sats = parseInt(withdrawSats.replace(/\D/g, ''));
     if (!sats || sats < 1) { Alert.alert('Enter a valid amount'); return; }
+    if (!vault) return;
     if (sats > vault.currentSats) { Alert.alert('Insufficient vault balance'); return; }
     if (vault.locked) { Alert.alert('Vault is locked', `This vault is time-locked until ${new Date(vault.lockedUntil!).toLocaleDateString()}.`); return; }
     withdrawMutation.mutate(sats);

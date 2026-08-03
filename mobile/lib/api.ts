@@ -137,7 +137,7 @@ export const api = {
 export interface Vault {
   id: string; name: string; type: 'stack' | 'hodl'; emoji: string;
   accent: string; goalSats: number; currentSats: number; goalFiat: number;
-  currency: string; daysRemaining: number; streakDays: number;
+  currency: string; daysRemaining: number; daysSinceCreated: number; streakDays: number;
   lockProgressPct: number; locked: boolean; lockedUntil: string | null;
   penaltyPct: number; status: string; createdAt: string;
 }
