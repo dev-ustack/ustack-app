@@ -1,8 +1,29 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import { Colors } from '@/constants/colors';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth-context';
+import { useEffect } from 'react';
+import { setBadgeCount } from '@/lib/notifications';
 
 export default function TabsLayout() {
+  const { isAuthenticated } = useAuth();
+
+  const { data: notifications } = useQuery({
+    queryKey: ['/notifications'],
+    queryFn: api.notifications,
+    enabled: isAuthenticated,
+    refetchInterval: 30_000,
+  });
+
+  const unreadCount = notifications?.filter(n => n.unread).length ?? 0;
+
+  // Sync app badge count with unread notifications
+  useEffect(() => {
+    setBadgeCount(unreadCount);
+  }, [unreadCount]);
+
   return (
     <Tabs
       screenOptions={{
@@ -39,6 +60,17 @@ export default function TabsLayout() {
         options={{
           title: 'Activity',
           tabBarIcon: ({ color, size }) => <Ionicons name="time-outline" size={size} color={color} />,
+          tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: Colors.primary,
+            color: Colors.primaryForeground,
+            fontSize: 10,
+            fontWeight: '800',
+            minWidth: 18,
+            height: 18,
+            borderRadius: 9,
+            lineHeight: 18,
+          },
         }}
       />
       <Tabs.Screen

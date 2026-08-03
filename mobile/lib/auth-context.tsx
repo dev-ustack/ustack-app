@@ -7,12 +7,14 @@ interface Profile { display_name: string; avatar_initials: string; avatar_color:
 interface AuthCtx {
   user: User | null;
   profile: Profile | null;
+  biometricEnabled: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   signIn: (accessToken: string, refreshToken: string, user: User) => Promise<void>;
   signOut: () => Promise<void>;
   refreshMe: () => Promise<void>;
   setProfile: (p: Profile) => void;
+  setBiometricEnabled: (enabled: boolean) => void;
 }
 
 const AuthContext = createContext<AuthCtx | null>(null);
@@ -20,6 +22,7 @@ const AuthContext = createContext<AuthCtx | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [biometricEnabled, setBiometricEnabledState] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => { boot(); }, []);
@@ -29,6 +32,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await api.me();
       setUser(data.user);
       setProfile(data.profile);
+      // Load biometric setting from server
+      try {
+        const sec = await api.security();
+        setBiometricEnabledState(sec.biometricEnabled);
+      } catch { /* non-critical */ }
     } catch {
       await clearTokens();
     } finally {
@@ -40,8 +48,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await storeTokens(accessToken, refreshToken);
     setUser(userData);
     try {
-      const data = await api.me();
-      setProfile(data.profile);
+      const [meData, secData] = await Promise.all([api.me(), api.security()]);
+      setProfile(meData.profile);
+      setBiometricEnabledState(secData.biometricEnabled);
     } catch { /* ok */ }
   }
 
@@ -53,18 +62,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await clearTokens();
     setUser(null);
     setProfile(null);
+    setBiometricEnabledState(false);
   }
 
   async function refreshMe() {
     try {
-      const data = await api.me();
-      setUser(data.user);
-      setProfile(data.profile);
+      const [meData, secData] = await Promise.all([api.me(), api.security()]);
+      setUser(meData.user);
+      setProfile(meData.profile);
+      setBiometricEnabledState(secData.biometricEnabled);
     } catch { /* ok */ }
   }
 
+  function setBiometricEnabled(enabled: boolean) {
+    setBiometricEnabledState(enabled);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, profile, isAuthenticated: !!user, isLoading, signIn, signOut, refreshMe, setProfile }}>
+    <AuthContext.Provider value={{
+      user, profile, biometricEnabled, isAuthenticated: !!user, isLoading,
+      signIn, signOut, refreshMe, setProfile, setBiometricEnabled,
+    }}>
       {children}
     </AuthContext.Provider>
   );

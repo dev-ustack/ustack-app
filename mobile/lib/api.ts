@@ -53,7 +53,7 @@ export async function apiRequest<T = unknown>(
   const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
   if (res.status === 401 && retry) {
-    const newToken = await refreshAccessToken();
+    await refreshAccessToken();
     return apiRequest<T>(path, options, false);
   }
 
@@ -126,6 +126,10 @@ export const api = {
   priceProtection: () => apiRequest<{ enabled: boolean; threshold_pct: number }>('/price-protection'),
   updatePriceProtection: (enabled: boolean, thresholdPct: number) =>
     apiRequest('/price-protection', { method: 'PUT', body: JSON.stringify({ enabled, thresholdPct }) }),
+
+  // Push notifications
+  savePushToken: (token: string) =>
+    apiRequest('/notifications/push-token', { method: 'POST', body: JSON.stringify({ token }) }),
 };
 
 // ── Shared types ──────────────────────────────────────────────────────────────

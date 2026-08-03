@@ -1,23 +1,44 @@
-import { useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, Switch, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { useState, useEffect } from 'react';
+import {
+  ScrollView, View, Text, StyleSheet, TouchableOpacity,
+  Switch, TextInput, ActivityIndicator, Alert,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Colors } from '@/constants/colors';
+import { isBiometricAvailable, getBiometricType } from '@/lib/biometric';
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, signOut, biometricEnabled, setBiometricEnabled } = useAuth();
   const qc = useQueryClient();
 
+  // PIN state
   const [pinInput, setPinInput] = useState('');
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [pinError, setPinError] = useState('');
 
+  // Biometric state
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricType, setBiometricTypeStr] = useState<string>('Biometrics');
+  const [biometricLoading, setBiometricLoading] = useState(false);
+
   const { data: security } = useQuery({ queryKey: ['/security'], queryFn: api.security });
-  const { data: priceProtection, refetch: refetchPP } = useQuery({ queryKey: ['/price-protection'], queryFn: api.priceProtection });
+  const { data: priceProtection } = useQuery({ queryKey: ['/price-protection'], queryFn: api.priceProtection });
+
+  useEffect(() => {
+    (async () => {
+      const available = await isBiometricAvailable();
+      setBiometricAvailable(available);
+      if (available) {
+        const t = await getBiometricType();
+        if (t) setBiometricTypeStr(t);
+      }
+    })();
+  }, []);
 
   const setupPinMutation = useMutation({
     mutationFn: (pin: string) => api.setupPin(pin),
@@ -30,9 +51,30 @@ export default function ProfileScreen() {
   });
 
   const togglePPMutation = useMutation({
-    mutationFn: (enabled: boolean) => api.updatePriceProtection(enabled, priceProtection?.threshold_pct ?? 5),
+    mutationFn: (enabled: boolean) =>
+      api.updatePriceProtection(enabled, priceProtection?.threshold_pct ?? 5),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['/price-protection'] }),
   });
+
+  async function handleToggleBiometric(value: boolean) {
+    if (!biometricAvailable) {
+      Alert.alert(
+        'Not available',
+        'Your device does not have biometric hardware or no biometrics are enrolled.'
+      );
+      return;
+    }
+    setBiometricLoading(true);
+    try {
+      await api.setBiometric(value);
+      setBiometricEnabled(value);
+      qc.invalidateQueries({ queryKey: ['/security'] });
+    } catch (e: any) {
+      Alert.alert('Failed to update biometric setting', e.message);
+    } finally {
+      setBiometricLoading(false);
+    }
+  }
 
   const initials = profile?.avatar_initials ?? user?.username?.slice(0, 2).toUpperCase() ?? 'US';
   const displayName = profile?.display_name ?? user?.username ?? 'User';
@@ -60,7 +102,7 @@ export default function ProfileScreen() {
 
       {/* User card */}
       <View style={styles.userCard}>
-        <View style={styles.avatar}>
+        <View style={[styles.avatar, { backgroundColor: profile?.avatar_color ? Colors[profile.avatar_color as keyof typeof Colors] as string ?? Colors.primary : Colors.primary }]}>
           <Text style={styles.avatarText}>{initials}</Text>
         </View>
         <View style={{ flex: 1 }}>
@@ -70,10 +112,11 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {/* Security section */}
+      {/* ── Security ─────────────────────────────────────────────── */}
       <Text style={styles.sectionLabel}>Security</Text>
       <View style={styles.sectionCard}>
-        {/* PIN */}
+
+        {/* Transaction PIN */}
         <TouchableOpacity
           style={styles.settingRow}
           onPress={() => { setShowPinSetup(!showPinSetup); setPinError(''); setPinInput(''); }}
@@ -83,32 +126,36 @@ export default function ProfileScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Transaction PIN</Text>
-            <Text style={styles.settingDesc}>{security?.pinEnabled ? 'PIN is set up' : 'Not configured'}</Text>
+            <Text style={styles.settingDesc}>
+              {security?.pinEnabled ? '6-digit PIN is active' : 'Not configured — tap to set up'}
+            </Text>
           </View>
           <Ionicons name={showPinSetup ? 'chevron-up' : 'chevron-forward'} size={18} color={Colors.mutedForeground} />
         </TouchableOpacity>
 
         {showPinSetup && (
           <View style={styles.pinSetupSection}>
-            <Text style={styles.pinSetupLabel}>{security?.pinEnabled ? 'Change PIN' : 'Set up PIN'}</Text>
+            <Text style={styles.pinSetupLabel}>
+              {security?.pinEnabled ? 'Change your PIN' : 'Set a 6-digit PIN'}
+            </Text>
             <TextInput
               style={styles.pinInput}
-              placeholder="Enter 6-digit PIN"
-              placeholderTextColor={Colors.mutedForeground}
               value={pinInput}
-              onChangeText={t => { setPinInput(t.replace(/\D/g, '').slice(0, 6)); setPinError(''); }}
-              keyboardType="number-pad"
+              onChangeText={setPinInput}
+              keyboardType="numeric"
               secureTextEntry
               maxLength={6}
+              placeholder="••••••"
+              placeholderTextColor={Colors.mutedForeground}
             />
             {pinError ? <Text style={styles.error}>{pinError}</Text> : null}
             <TouchableOpacity
-              style={[styles.pinBtn, (pinInput.length < 6 || setupPinMutation.isPending) && styles.btnDisabled]}
+              style={[styles.pinBtn, (setupPinMutation.isPending || pinInput.length < 6) && styles.btnDisabled]}
               onPress={handlePinSetup}
-              disabled={pinInput.length < 6 || setupPinMutation.isPending}
+              disabled={setupPinMutation.isPending || pinInput.length < 6}
             >
               {setupPinMutation.isPending
-                ? <ActivityIndicator color={Colors.primaryForeground} size="small" />
+                ? <ActivityIndicator color={Colors.primaryForeground} />
                 : <Text style={styles.pinBtnText}>{security?.pinEnabled ? 'Update PIN' : 'Set PIN'}</Text>
               }
             </TouchableOpacity>
@@ -117,30 +164,83 @@ export default function ProfileScreen() {
 
         <View style={styles.settingDivider} />
 
-        {/* Price protection */}
+        {/* Biometric authentication */}
         <View style={styles.settingRow}>
-          <View style={styles.settingIcon}>
-            <Ionicons name="shield-outline" size={20} color={Colors.accent} />
+          <View style={[styles.settingIcon, { backgroundColor: Colors.teal + '20' }]}>
+            <Ionicons name="finger-print-outline" size={20} color={Colors.teal} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.settingLabel}>{biometricType}</Text>
+            <Text style={styles.settingDesc}>
+              {!biometricAvailable
+                ? 'Not available on this device'
+                : biometricEnabled
+                  ? 'Lock app with biometrics when backgrounded'
+                  : 'Enable to lock app when backgrounded'
+              }
+            </Text>
+          </View>
+          {biometricLoading ? (
+            <ActivityIndicator color={Colors.teal} size="small" />
+          ) : (
+            <Switch
+              value={biometricEnabled}
+              onValueChange={handleToggleBiometric}
+              disabled={!biometricAvailable}
+              trackColor={{ false: Colors.muted, true: Colors.teal + '66' }}
+              thumbColor={biometricEnabled ? Colors.teal : Colors.mutedForeground}
+            />
+          )}
+        </View>
+
+        {security?.locked && (
+          <>
+            <View style={styles.settingDivider} />
+            <View style={[styles.settingRow, { backgroundColor: Colors.destructive + '10' }]}>
+              <View style={[styles.settingIcon, { backgroundColor: Colors.destructive + '20' }]}>
+                <Ionicons name="warning-outline" size={20} color={Colors.destructive} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingLabel, { color: Colors.destructive }]}>Account Locked</Text>
+                <Text style={styles.settingDesc}>
+                  Too many failed PIN attempts. Wait 30 minutes.
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
+      </View>
+
+      {/* ── Savings ─────────────────────────────────────────────── */}
+      <Text style={styles.sectionLabel}>Savings</Text>
+      <View style={styles.sectionCard}>
+        <View style={styles.settingRow}>
+          <View style={[styles.settingIcon, { backgroundColor: Colors.accent + '20' }]}>
+            <Ionicons name="shield-checkmark-outline" size={20} color={Colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Price Protection</Text>
-            <Text style={styles.settingDesc}>Auto-protect savings when BTC drops</Text>
+            <Text style={styles.settingDesc}>
+              {priceProtection?.enabled
+                ? `Auto-shield activated — ${priceProtection.threshold_pct}% threshold`
+                : 'Auto-protect savings when BTC drops'}
+            </Text>
           </View>
           <Switch
             value={priceProtection?.enabled ?? false}
-            onValueChange={v => togglePPMutation.mutate(v)}
-            trackColor={{ false: Colors.muted, true: Colors.accent + '88' }}
+            onValueChange={(v) => togglePPMutation.mutate(v)}
+            trackColor={{ false: Colors.muted, true: Colors.accent + '66' }}
             thumbColor={priceProtection?.enabled ? Colors.accent : Colors.mutedForeground}
           />
         </View>
       </View>
 
-      {/* App section */}
-      <Text style={styles.sectionLabel}>App</Text>
+      {/* ── About ─────────────────────────────────────────────── */}
+      <Text style={styles.sectionLabel}>About</Text>
       <View style={styles.sectionCard}>
         <View style={styles.settingRow}>
           <View style={styles.settingIcon}>
-            <Ionicons name="information-circle-outline" size={20} color={Colors.teal} />
+            <Ionicons name="information-circle-outline" size={20} color={Colors.mutedForeground} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.settingLabel}>Version</Text>
@@ -169,15 +269,24 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card, borderRadius: Colors.radius,
     borderWidth: 1, borderColor: Colors.border, padding: 20, marginBottom: 24,
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: Colors.primaryForeground, fontSize: 20, fontWeight: '800' },
   displayName: { color: Colors.foreground, fontSize: 18, fontWeight: '700' },
   email: { color: Colors.mutedForeground, fontSize: 13, marginTop: 2 },
   username: { color: Colors.mutedForeground, fontSize: 13 },
-  sectionLabel: { color: Colors.mutedForeground, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, marginTop: 4 },
-  sectionCard: { backgroundColor: Colors.card, borderRadius: Colors.radius, borderWidth: 1, borderColor: Colors.border, marginBottom: 20, overflow: 'hidden' },
+  sectionLabel: {
+    color: Colors.mutedForeground, fontSize: 12, fontWeight: '600',
+    textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, marginTop: 4,
+  },
+  sectionCard: {
+    backgroundColor: Colors.card, borderRadius: Colors.radius,
+    borderWidth: 1, borderColor: Colors.border, marginBottom: 20, overflow: 'hidden',
+  },
   settingRow: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  settingIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.muted, alignItems: 'center', justifyContent: 'center' },
+  settingIcon: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: Colors.muted, alignItems: 'center', justifyContent: 'center',
+  },
   settingLabel: { color: Colors.foreground, fontSize: 15, fontWeight: '600' },
   settingDesc: { color: Colors.mutedForeground, fontSize: 13, marginTop: 1 },
   settingDivider: { height: 1, backgroundColor: Colors.border, marginLeft: 64 },
