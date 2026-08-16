@@ -54,3 +54,10 @@ id = "aP6iIf1uC76HRDx7vYQEV"
 uri = "file://ustack-export.zip"
 type = "unspecified"
 title = "UStack Export — Full DB + Codebase"
+
+[[outputs]]
+id = "X0bsaiupl_6SYkOqezlF3"
+uri = "file://MOBILE_MONEY_SATS_FLOW.md"
+type = "text"
+title = "UStack Mobile Money to Bitcoin Flow"
+description = "Complete implementation and troubleshooting guide for Lipila collections, Reserve-to-Main Blink settlement, wallet/vault crediting, mobile polling, webhooks, security, and configuration."

@@ -4,11 +4,12 @@
  * JSON endpoints so the native mobile app can share the same database.
  */
 
-import { query, queryOne, execute } from "../db/index.server";
+import { query, queryOne, execute, withTransaction } from "../db/index.server";
 import { generateOtp, signAccessToken, signRefreshToken, verifyToken } from "../auth.server";
 import { sendOtpEmail } from "./resend.server";
 import { createLightningInvoice, getLightningInvoiceStatus } from "./blink.server";
-import { requestPayment } from "./lipila.server";
+import { requestPayment, getLipilaStatus } from "./lipila.server";
+import { transferReserveToMain } from "./reserve.server";
 import { hashPin, verifyPinHash, signTxAuthToken } from "../security.server";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -431,18 +432,151 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       }
     }
 
-    // Status polling — lets the mobile app check if Lipila confirmed the deposit
+    // Status polling — checks Lipila's live status and settles the deposit when confirmed.
+    // This is the primary settlement path: Lipila webhooks are unreliable (delivery not
+    // guaranteed), so we poll Lipila's reporting API here and do reserve→main + ledger
+    // credit the moment Lipila confirms. The webhook handler remains as a backup.
     if (path === "/mobile-money/deposit/status" && method === "GET") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
       const txId = new URL(request.url).searchParams.get("txId");
       if (!txId) return err("txId required");
-      const tx = await queryOne<{ status: string; amount_sats: string }>(
-        `SELECT status, amount_sats FROM transactions WHERE id=$1 AND user_id=$2`,
+
+      const tx = await queryOne<{
+        status: string; amount_sats: string; vault_id: string | null; metadata: string;
+      }>(
+        `SELECT status, amount_sats, vault_id, metadata FROM transactions WHERE id=$1 AND user_id=$2`,
         [txId, payload.sub]
       );
       if (!tx) return err("Transaction not found", 404);
-      return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
+
+      // Already settled — just return it
+      if (tx.status !== "pending") {
+        return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
+      }
+
+      // Still pending — ask Lipila for the live status
+      const meta = JSON.parse(tx.metadata || "{}") as {
+        lipilaTransactionId?: string; externalId?: string; vaultId?: string;
+      };
+      const lipilaId = meta.lipilaTransactionId ?? meta.externalId;
+
+      if (!lipilaId) {
+        return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
+      }
+
+      let lipilaStatus: "PENDING" | "SUCCESS" | "FAILED" = "PENDING";
+      try {
+        const res = await getLipilaStatus(lipilaId);
+        lipilaStatus = res.status;
+      } catch (e) {
+        // Lipila reporting API unreachable — return current DB status, client will retry
+        console.warn("[momo-status] getLipilaStatus failed:", e);
+        return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
+      }
+
+      if (lipilaStatus === "PENDING") {
+        return json({ status: "pending", amountSats: Number(tx.amount_sats) });
+      }
+
+      if (lipilaStatus === "FAILED") {
+        await execute(`UPDATE transactions SET status='failed', updated_at=NOW() WHERE id=$1`, [txId]);
+        return json({ status: "failed", amountSats: Number(tx.amount_sats) });
+      }
+
+      // ── SUCCESS — settle the deposit ──────────────────────────────────────
+      // Atomic claim: pending → processing. If another process (e.g. webhook) already
+      // claimed it, this UPDATE returns no rows and we skip to avoid double-crediting.
+      const amountSats = Number(tx.amount_sats);
+      const vaultId = tx.vault_id ?? meta.vaultId ?? null;
+
+      const claimed = await queryOne<{ id: string }>(
+        `UPDATE transactions SET status='processing', updated_at=NOW()
+         WHERE id=$1 AND status='pending' RETURNING id`,
+        [txId]
+      );
+      if (!claimed) {
+        // Already processing or confirmed by a concurrent request/webhook — re-read and return
+        const current = await queryOne<{ status: string }>(
+          `SELECT status FROM transactions WHERE id=$1`, [txId]
+        );
+        return json({ status: current?.status ?? "processing", amountSats });
+      }
+
+      // Transfer sats from Reserve → Main Blink wallet
+      try {
+        const priceRow = await queryOne<{ price_zmw: string; price_usd: string }>(
+          `SELECT price_zmw, price_usd FROM btc_prices ORDER BY fetched_at DESC LIMIT 1`
+        );
+        const rateZmw = priceRow ? Number(priceRow.price_zmw) : null;
+        const rateUsd = priceRow ? Number(priceRow.price_usd) : null;
+
+        await transferReserveToMain(
+          amountSats,
+          `MoMo deposit for user ${payload.sub.slice(0, 8)}`,
+          txId,
+          rateZmw,
+          rateUsd
+        );
+
+        // Credit wallet/vault in one DB transaction
+        await withTransaction(async (db) => {
+          await db.execute(
+            `UPDATE transactions SET status='confirmed', source_wallet='reserve',
+             destination_wallet='main', exchange_rate_zmw=$1, exchange_rate_usd=$2,
+             updated_at=NOW() WHERE id=$3`,
+            [rateZmw, rateUsd, txId]
+          );
+
+          if (vaultId) {
+            await db.execute(
+              `UPDATE wallets SET vault_sats=vault_sats+$1, updated_at=NOW() WHERE user_id=$2`,
+              [amountSats, payload.sub]
+            );
+            await db.execute(
+              `UPDATE vaults SET current_sats=current_sats+$1, last_deposit_at=NOW(),
+               updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='active'`,
+              [amountSats, vaultId, payload.sub]
+            );
+            await db.execute(
+              `INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_deposit',$2,$3)`,
+              [payload.sub, `Added ${amountSats.toLocaleString()} sats to vault`,
+               JSON.stringify({ txId, amountSats, vaultId })]
+            );
+            await db.execute(
+              `INSERT INTO notifications(user_id,kind,title,body) VALUES($1,'deposit',$2,$3)`,
+              [payload.sub, "Vault deposit confirmed",
+               `Your MoMo deposit of ${amountSats.toLocaleString()} sats has been added to your vault.`]
+            );
+          } else {
+            await db.execute(
+              `UPDATE wallets SET available_sats=available_sats+$1, updated_at=NOW() WHERE user_id=$2`,
+              [amountSats, payload.sub]
+            );
+            await db.execute(
+              `INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'deposit',$2,$3)`,
+              [payload.sub, `Added ${amountSats.toLocaleString()} sats`,
+               JSON.stringify({ txId, amountSats })]
+            );
+            await db.execute(
+              `INSERT INTO notifications(user_id,kind,title,body) VALUES($1,'deposit',$2,$3)`,
+              [payload.sub, "Deposit confirmed",
+               `Your MoMo deposit of ${amountSats.toLocaleString()} sats has been confirmed.`]
+            );
+          }
+        });
+
+        console.log(`[momo-status] Settled deposit ${txId}: ${amountSats} sats → user ${payload.sub.slice(0, 8)}`);
+        return json({ status: "confirmed", amountSats });
+
+      } catch (e) {
+        // Reserve transfer or DB credit failed — revert to pending so the next poll retries
+        console.error("[momo-status] Settlement failed — reverting to pending:", e);
+        await execute(
+          `UPDATE transactions SET status='pending', updated_at=NOW() WHERE id=$1`, [txId]
+        );
+        return json({ status: "pending", amountSats }, 500);
+      }
     }
 
     // ── Activity ─────────────────────────────────────────────────────────────────
