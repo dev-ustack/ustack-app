@@ -804,14 +804,111 @@ The following checks were performed during implementation:
 
 The full live-money path still requires a real Lipila approval and valid non-mock reserve Blink configuration to verify the actual sats movement end to end.
 
-## 18. Recommended production improvement
+## 18. Background reconciliation worker
 
-The current mobile polling path settles deposits while the user has the deposit screen open. For production reliability, add a server-side reconciliation worker:
+The server-side reconciliation worker is implemented in:
 
-1. Find all pending Mobile Money deposits older than a short interval.
-2. Query Lipila status for each one.
-3. Run the same idempotent settlement function.
-4. Mark failed deposits as failed.
-5. Retry temporary Lipila/Blink errors.
+```text
+src/lib/api/mobile-money-reconciliation.server.ts
+```
 
-That would allow a user to close the app after approving the payment and still receive their sats automatically.
+It starts automatically from:
+
+```text
+src/server.ts
+```
+
+The worker runs once immediately and then every 60 seconds by default:
+
+```text
+[momo-reconciliation] Starting — checking pending deposits every 60000ms
+```
+
+Each pass:
+
+1. Reads a bounded batch of pending Mobile Money deposits.
+2. Includes stale `processing` deposits so a crash cannot leave a user stuck forever.
+3. Reads the stored Lipila transaction identifier.
+4. Queries Lipila's reporting API.
+5. Leaves pending payments untouched while Lipila still reports `PENDING`.
+6. Marks rejected or cancelled payments as `failed` and sends a failure notification.
+7. Claims successful payments atomically with `pending` → `processing`.
+8. Transfers sats Reserve → Main through the existing idempotent Blink function.
+9. Credits the user's wallet or vault.
+10. Marks the transaction `confirmed`.
+
+The mobile status endpoint and the worker now share the same function:
+
+```text
+settleMobileMoneyDeposit(...)
+```
+
+This prevents the foreground and background paths from having different balance-crediting behavior.
+
+### Retry behavior
+
+Temporary errors are not marked as failed. If Lipila's reporting API, Blink, or the database has a temporary problem:
+
+- The status lookup leaves the transaction pending.
+- A settlement failure returns `processing` to `pending`.
+- The next worker interval tries again.
+- Reserve → Main is protected by the transaction ID in `wallet_transfers`, so a retry cannot send the same transfer twice.
+
+Environment variables can tune the worker without code changes:
+
+```text
+MOMO_RECONCILIATION_INTERVAL_MS=60000
+MOMO_RECONCILIATION_BATCH_SIZE=25
+MOMO_RECONCILIATION_STALE_MINUTES=10
+```
+
+### Important deployment requirement
+
+The worker runs inside the application server process. The production deployment must keep at least one application instance running continuously. If all instances are stopped, no background reconciliation can run.
+
+If multiple application instances are used, each instance may poll the same rows, but the atomic transaction claim and Reserve transfer idempotency prevent duplicate wallet credits and duplicate Reserve → Main transfers.
+
+### Worker logs
+
+Useful log messages are:
+
+```text
+[momo-reconciliation] Starting ...
+[momo-reconciliation] Checking N pending deposit(s)
+[momo-reconciliation] Settled <tx-id>: <amount> sats → user <user-prefix>
+[momo-reconciliation] Marked <tx-id> failed
+[momo-reconciliation] Lipila status failed ... will retry
+```
+
+The mobile app no longer needs to stay open after the user approves the Lipila prompt. The worker will continue the status lookup and settlement automatically.
+
+## 19. Remaining production verification
+
+The code path is wired and the worker starts successfully, but the full live-money path still requires:
+
+1. A real Lipila customer approval.
+2. A valid, non-mock `RESERVE_BLINK_API_KEY`.
+3. A valid `RESERVE_BLINK_WALLET_ID`.
+4. A valid main Blink wallet configuration.
+5. Enough sats in the reserve wallet.
+
+The expected successful log sequence is:
+
+```text
+[momo-reconciliation] Checking ... pending deposit(s)
+[reserve] Transferring ... sats Reserve→Main
+[reserve] ✅ Reserve→Main complete. Blink TX: ...
+[momo-reconciliation] Settled ... sats → user ...
+```
+
+During verification, the worker reached the real Blink transfer and received this
+reserve-balance error:
+
+```text
+Payment amount '187' sats exceeds balance '2'
+```
+
+This confirms the reconciliation path is active, but the current reserve wallet
+does not have enough liquidity for that pending deposit. The transaction is left
+`pending` and will be retried automatically after the reserve wallet is topped
+up. No user balance is credited when the Reserve → Main transfer fails.

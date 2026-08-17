@@ -121,6 +121,14 @@ export async function getLipilaStatus(transactionId: string): Promise<LipilaStat
   let json: Record<string, unknown> = {};
   try { if (text) json = JSON.parse(text) as Record<string, unknown>; } catch { /* empty */ }
 
+  if (!res.ok) {
+    const message =
+      (json.message as string | undefined) ??
+      (json.error as string | undefined) ??
+      `Lipila status request failed (${res.status})`;
+    throw new Error(message);
+  }
+
   const rows = (json.data as Record<string, unknown>[]) ?? [];
   const row = rows.find((r) =>
     r.xReferenceId === transactionId ||

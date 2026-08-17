@@ -7,9 +7,11 @@ import { handleTreasuryApi } from "./lib/api/treasury-api.server";
 import { handleBlinkWebhook, handleLipilaWebhook } from "./lib/api/webhook-handlers.server";
 import { recoverStuckWithdrawals } from "./lib/api/recovery.server";
 import { handleMobileApi } from "./lib/api/mobile-rest.server";
+import { startMobileMoneyReconciliation } from "./lib/api/mobile-money-reconciliation.server";
 
 // Start the price watch + treasury protection loop on server boot
 startPriceLoop();
+startMobileMoneyReconciliation();
 
 // Refund any withdrawals that were mid-flight when the server last crashed
 recoverStuckWithdrawals();
