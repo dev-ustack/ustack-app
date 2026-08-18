@@ -61,3 +61,17 @@ uri = "file://MOBILE_MONEY_SATS_FLOW.md"
 type = "text"
 title = "UStack Mobile Money to Bitcoin Flow"
 description = "Complete implementation and troubleshooting guide for Lipila collections, Reserve-to-Main Blink settlement, wallet/vault crediting, mobile polling, webhooks, security, and configuration."
+
+[[outputs]]
+id = "DdlHfcNJQlMC7Nn1xT360"
+uri = "file://exports/ustack-full-export.sql"
+type = "unspecified"
+title = "UStack full database export"
+description = "Complete PostgreSQL SQL backup including schema and current application data. Keep this file private because it contains user and session-related records."
+
+[[outputs]]
+id = "s4P495wYHEyuKVRp6YB1c"
+uri = "file://exports/ustack-schema-export.sql"
+type = "unspecified"
+title = "UStack schema-only export"
+description = "Portable PostgreSQL schema export without application data, suitable as the starting point for Supabase."
