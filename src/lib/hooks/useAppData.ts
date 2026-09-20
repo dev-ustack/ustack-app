@@ -69,7 +69,7 @@ export function useWithdrawFromVault() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { vaultId: string; amountSats: number }) =>
+    mutationFn: (vars: { vaultId: string; amountSats: number; requestId?: string }) =>
       withdrawFromVault({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["vaults"] });

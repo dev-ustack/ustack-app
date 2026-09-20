@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { api, fmtSats, fmtZmw } from '@/lib/api';
 import { Colors, vaultAccentColor } from '@/constants/colors';
 import TransactionItem from '@/components/TransactionItem';
+import { calculateHodlTapOut, formatPenaltyPct } from '@/lib/hodlPenalty';
 
 export default function VaultDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -18,6 +19,7 @@ export default function VaultDetailScreen() {
   const [withdrawSats, setWithdrawSats] = useState('');
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const withdrawRequestId = useRef<string | null>(null);
 
   const { data: vault, isLoading } = useQuery({
     queryKey: ['/vaults', id],
@@ -49,13 +51,14 @@ export default function VaultDetailScreen() {
   });
 
   const withdrawMutation = useMutation({
-    mutationFn: (sats: number) => api.withdrawFromVault(id!, sats),
+    mutationFn: (sats: number) => api.withdrawFromVault(id!, sats, withdrawRequestId.current ?? undefined),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['/vaults'] });
       qc.invalidateQueries({ queryKey: ['/vaults', id] });
       qc.invalidateQueries({ queryKey: ['/wallet'] });
       setWithdrawSats('');
       setShowWithdraw(false);
+      withdrawRequestId.current = null;
       if (res.penalty > 0) {
         Alert.alert('Withdrawal complete', `Net received: ${fmtSats(res.net)}\nEarly penalty: ${fmtSats(res.penalty)}`);
       }
@@ -73,6 +76,14 @@ export default function VaultDetailScreen() {
 
   const accent = vaultAccentColor(vault.accent);
   const pct = vault.goalSats > 0 ? Math.min(vault.currentSats / vault.goalSats, 1) : 0;
+  const parsedWithdrawSats = parseInt(withdrawSats.replace(/\D/g, ''), 10) || 0;
+  const hodlCalculation = vault.type === 'hodl' && parsedWithdrawSats > 0
+    ? calculateHodlTapOut(parsedWithdrawSats, vault.createdAt, vault.lockedUntil)
+    : null;
+
+  const fmtDate = (value: string | null) => value
+    ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    : '—';
 
   function handleDeposit() {
     const sats = parseInt(depositSats.replace(/\D/g, ''));
@@ -82,11 +93,31 @@ export default function VaultDetailScreen() {
   }
 
   function handleWithdraw() {
-    const sats = parseInt(withdrawSats.replace(/\D/g, ''));
+    const sats = parsedWithdrawSats;
     if (!sats || sats < 1) { Alert.alert('Enter a valid amount'); return; }
     if (!vault) return;
     if (sats > vault.currentSats) { Alert.alert('Insufficient vault balance'); return; }
-    if (vault.locked) { Alert.alert('Vault is locked', `This vault is time-locked until ${new Date(vault.lockedUntil!).toLocaleDateString()}.`); return; }
+    if (!withdrawRequestId.current) {
+      withdrawRequestId.current = `mobile-vault-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+    if (vault.type === 'hodl' && hodlCalculation) {
+      const period = vault.commitmentMonths ? `${vault.commitmentMonths} months` : 'Time lock';
+      const confirmation = [
+        `Current balance: ${fmtSats(vault.currentSats)}`,
+        `Tap-out amount: ${fmtSats(sats)}`,
+        `Commitment period: ${period}`,
+        `Start date: ${fmtDate(vault.createdAt)}`,
+        `Maturity date: ${fmtDate(vault.lockedUntil)}`,
+        `Progress: ${Math.round(hodlCalculation.progress * 100)}%`,
+        `Penalty: ${formatPenaltyPct(hodlCalculation.penaltyPct)} (${fmtSats(hodlCalculation.penaltySats)})`,
+        `Net amount: ${fmtSats(hodlCalculation.netSats)}`,
+      ].join('\n');
+      Alert.alert('Confirm HODL tap-out', confirmation, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Confirm tap-out', style: 'destructive', onPress: () => withdrawMutation.mutate(sats) },
+      ]);
+      return;
+    }
     withdrawMutation.mutate(sats);
   }
 
@@ -194,8 +225,24 @@ export default function VaultDetailScreen() {
             <View style={styles.panel}>
               <Text style={styles.panelLabel}>Amount to withdraw (sats)</Text>
               <Text style={styles.panelSub}>In vault: {fmtSats(vault.currentSats)}</Text>
-              {vault.penaltyPct > 0 && pct < 1 && (
+              {vault.type === 'hodl' && hodlCalculation ? (
+                <View style={styles.calculationCard}>
+                  <Text style={styles.calculationTitle}>HODL tap-out calculation</Text>
+                  <CalculationRow label="Current balance" value={fmtSats(vault.currentSats)} />
+                  <CalculationRow label="Tap-out amount" value={fmtSats(parsedWithdrawSats)} />
+                  <CalculationRow label="Commitment period" value={vault.commitmentMonths ? `${vault.commitmentMonths} months` : 'Time lock'} />
+                  <CalculationRow label="Start date" value={fmtDate(vault.createdAt)} />
+                  <CalculationRow label="Maturity date" value={fmtDate(vault.lockedUntil)} />
+                  <CalculationRow label="Progress" value={`${Math.round(hodlCalculation.progress * 100)}%`} />
+                  <CalculationRow label={`Penalty (${formatPenaltyPct(hodlCalculation.penaltyPct)})`} value={`−${fmtSats(hodlCalculation.penaltySats)}`} warning />
+                  <View style={styles.calculationDivider} />
+                  <CalculationRow label="Net amount" value={fmtSats(hodlCalculation.netSats)} strong />
+                </View>
+              ) : vault.penaltyPct > 0 && pct < 1 ? (
                 <Text style={styles.penaltyNote}>⚠️ Early withdrawal: {vault.penaltyPct}% penalty applies</Text>
+              ) : null}
+              {vault.type === 'hodl' && !hodlCalculation && (
+                <Text style={styles.panelSub}>Enter a whole-sat amount to see the full tap-out calculation.</Text>
               )}
               <TextInput
                 style={styles.panelInput}
@@ -209,7 +256,7 @@ export default function VaultDetailScreen() {
               <TouchableOpacity
                 style={[styles.panelBtn, { backgroundColor: Colors.cardElevated, borderWidth: 1, borderColor: Colors.border }, withdrawMutation.isPending && styles.btnDisabled]}
                 onPress={handleWithdraw}
-                disabled={withdrawMutation.isPending || vault.locked}
+                disabled={withdrawMutation.isPending}
               >
                 {withdrawMutation.isPending
                   ? <ActivityIndicator color={Colors.foreground} size="small" />
@@ -235,6 +282,24 @@ export default function VaultDetailScreen() {
           )}
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function CalculationRow({ label, value, warning, strong }: {
+  label: string;
+  value: string;
+  warning?: boolean;
+  strong?: boolean;
+}) {
+  return (
+    <View style={styles.calculationRow}>
+      <Text style={styles.calculationLabel}>{label}</Text>
+      <Text style={[
+        styles.calculationValue,
+        warning && styles.calculationWarning,
+        strong && styles.calculationStrong,
+      ]}>{value}</Text>
     </View>
   );
 }
@@ -265,6 +330,14 @@ const styles = StyleSheet.create({
   panelLabel: { color: Colors.foreground, fontSize: 15, fontWeight: '600' },
   panelSub: { color: Colors.mutedForeground, fontSize: 13 },
   penaltyNote: { color: Colors.primary, fontSize: 13 },
+  calculationCard: { backgroundColor: Colors.background, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, padding: 12, gap: 7 },
+  calculationTitle: { color: Colors.foreground, fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  calculationRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  calculationLabel: { color: Colors.mutedForeground, fontSize: 12, flexShrink: 1 },
+  calculationValue: { color: Colors.foreground, fontSize: 12, fontWeight: '600', textAlign: 'right' },
+  calculationWarning: { color: Colors.primary },
+  calculationStrong: { fontSize: 14, fontWeight: '800' },
+  calculationDivider: { height: 1, backgroundColor: Colors.border, marginVertical: 2 },
   panelInput: {
     backgroundColor: Colors.muted, borderRadius: 10, borderWidth: 1, borderColor: Colors.border,
     color: Colors.foreground, fontSize: 18, fontWeight: '700', paddingHorizontal: 14, paddingVertical: 12,

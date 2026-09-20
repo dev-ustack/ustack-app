@@ -17,6 +17,7 @@ export interface Vault {
   emoji: string;
   // server-side extended fields
   lockedUntil?: string | null;
+  commitmentMonths?: number | null;
   penaltyPct?: number;
   status?: string;
   createdAt?: string;

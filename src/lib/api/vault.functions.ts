@@ -2,7 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { query, queryOne, execute } from "../db/index.server";
 import { verifyToken } from "../auth.server";
-import { lockIntoVault, unlockFromVault } from "./wallet.functions";
+import { lockIntoVault } from "./wallet.functions";
+import { HODL_COMMITMENT_MONTHS, addHodlCommitmentMonths } from "../hodl-penalty";
+import { withdrawFromVaultAtomic } from "./vault-withdrawal.server";
 
 export interface Vault {
   id: string;
@@ -16,6 +18,7 @@ export interface Vault {
   goal_fiat: number;
   currency: string;
   locked_until: string | null;
+  commitment_months: number | null;
   withdrawal_penalty_pct: number;
   status: string;
   streak_days: number;
@@ -66,16 +69,22 @@ export const createVault = createServerFn({ method: "POST" })
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
 
-    const lockedUntil = data.lockMonths > 0
-      ? new Date(Date.now() + data.lockMonths * 30 * 24 * 60 * 60 * 1000).toISOString()
+    if (data.vaultType === "hodl" && !HODL_COMMITMENT_MONTHS.includes(data.lockMonths as 3 | 6 | 12 | 18 | 24)) {
+      throw new Error("HODL commitment must be 3, 6, 12, 18, or 24 months");
+    }
+
+    const commitmentStart = new Date();
+    const lockedUntil = data.vaultType === "hodl"
+      ? addHodlCommitmentMonths(commitmentStart, data.lockMonths).toISOString()
       : null;
+    const commitmentMonths = data.vaultType === "hodl" ? data.lockMonths : null;
     const penalty = data.vaultType === "stack" ? 45 : 0;
 
     const vault = await queryOne<Vault>(
-      `INSERT INTO vaults(user_id, name, vault_type, emoji, accent, goal_sats, goal_fiat, currency, locked_until, withdrawal_penalty_pct)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      `INSERT INTO vaults(user_id, name, vault_type, emoji, accent, goal_sats, goal_fiat, currency, locked_until, commitment_months, withdrawal_penalty_pct)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [payload.sub, data.name, data.vaultType, data.emoji, data.accent, data.goalSats,
-       data.goalFiat ?? null, data.currency, lockedUntil, penalty]
+       data.goalFiat ?? null, data.currency, lockedUntil, commitmentMonths, penalty]
     );
 
     await logActivity(payload.sub, "vault_created", `Created "${data.name}" vault`,
@@ -145,52 +154,17 @@ export const withdrawFromVault = createServerFn({ method: "POST" })
     token: z.string(),
     vaultId: z.string(),
     amountSats: z.number().int().positive(),
+    requestId: z.string().min(1).max(120).optional(),
   }))
   .handler(async ({ data }) => {
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
-
-    const vault = await queryOne<Vault>(
-      `SELECT * FROM vaults WHERE id=$1 AND user_id=$2 AND status='active'`,
-      [data.vaultId, payload.sub]
-    );
-    if (!vault) throw new Error("Vault not found");
-    if (Number(vault.current_sats) < data.amountSats) throw new Error("Insufficient vault balance");
-
-    // Hodl vaults are completely blocked while time-locked
-    if (vault.vault_type === "hodl") {
-      const isTimeLocked = vault.locked_until && new Date(vault.locked_until) > new Date();
-      if (isTimeLocked) throw new Error("Hodl vault is time-locked. Withdrawal is not permitted until the lock expires.");
-    }
-
-    // Stack vaults: apply penalty if below goal
-    let penalty = 0;
-    if (vault.vault_type === "stack") {
-      const satsPct = Number(vault.current_sats) / Number(vault.goal_sats);
-      if (satsPct < 1 && vault.withdrawal_penalty_pct > 0) {
-        penalty = Math.floor(data.amountSats * vault.withdrawal_penalty_pct / 100);
-      }
-    }
-    const net = data.amountSats - penalty;
-
-    await execute(
-      `UPDATE vaults SET current_sats=current_sats-$1, updated_at=NOW() WHERE id=$2`,
-      [data.amountSats, data.vaultId]
-    );
-
-    await unlockFromVault(payload.sub, net);
-
-    await execute(
-      `INSERT INTO transactions(user_id, vault_id, type, amount_sats, status, method, metadata)
-       VALUES($1,$2,'vault_withdraw',$3,'confirmed','internal',$4)`,
-      [payload.sub, data.vaultId, data.amountSats, JSON.stringify({ penalty, net })]
-    );
-
-    await logActivity(payload.sub, "vault_withdraw",
-      `Withdrew ${net.toLocaleString()} sats from ${vault.name}`,
-      penalty > 0 ? `${vault.withdrawal_penalty_pct}% early penalty applied` : vault.name);
-
-    return { ok: true, net, penalty };
+    return withdrawFromVaultAtomic({
+      userId: payload.sub,
+      vaultId: data.vaultId,
+      amountSats: data.amountSats,
+      requestId: data.requestId,
+    });
   });
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -230,6 +204,7 @@ function normalizeVault(v: Vault) {
     lockProgressPct,
     locked: !!v.locked_until && new Date(v.locked_until) > new Date(),
     lockedUntil: v.locked_until,
+    commitmentMonths: v.commitment_months == null ? null : Number(v.commitment_months),
     penaltyPct: v.withdrawal_penalty_pct,
     status: v.status,
     createdAt: v.created_at,

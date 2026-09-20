@@ -10,6 +10,7 @@ const PRESET_LOCK_OPTIONS = [
   { months: 3,  label: "3 months",  days: 90  },
   { months: 6,  label: "6 months",  days: 180 },
   { months: 12, label: "1 year",    days: 365 },
+  { months: 18, label: "18 months", days: 548 },
   { months: 24, label: "2 years",   days: 730 },
 ];
 
@@ -21,18 +22,16 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
   const [accent, setAccent] = useState<"btc" | "purple" | "teal" | "blue" | "rose" | "gold">("btc");
   const [goal, setGoal] = useState(1_000_000);
   const [lockMonths, setLockMonths] = useState(6);
-  const [customMonths, setCustomMonths] = useState("");
-  const [useCustom, setUseCustom] = useState(false);
   const [error, setError] = useState("");
 
   const { mutateAsync: createVault, isPending } = useCreateVault();
 
   const total = 5;
-  const effectiveLockMonths = useCustom ? (parseInt(customMonths) || 1) : lockMonths;
+  const effectiveLockMonths = lockMonths;
 
   const close = () => {
     setStep(0); setName(""); setGoal(1_000_000); setLockMonths(6);
-    setIcon("Target"); setAccent("btc"); setError(""); setUseCustom(false); setCustomMonths("");
+    setIcon("Target"); setAccent("btc"); setError("");
     onClose();
   };
 
@@ -166,9 +165,9 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
               <div className="text-sm text-muted-foreground mt-1 mb-5">Your sats will be frozen for this period.</div>
               <div className="flex flex-col gap-2">
                 {PRESET_LOCK_OPTIONS.map((opt) => {
-                  const selected = !useCustom && lockMonths === opt.months;
+                  const selected = lockMonths === opt.months;
                   return (
-                    <button key={opt.months} onClick={() => { setLockMonths(opt.months); setUseCustom(false); }} className={`flex items-center gap-4 rounded-2xl p-4 text-left border transition ${selected ? "bg-card border-primary/50" : "bg-card/50 border-transparent glass"}`}>
+                    <button key={opt.months} onClick={() => setLockMonths(opt.months)} className={`flex items-center gap-4 rounded-2xl p-4 text-left border transition ${selected ? "bg-card border-primary/50" : "bg-card/50 border-transparent glass"}`}>
                       <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={selected ? { background: ACCENT_COLORS[accent], color: "white" } : { background: "oklch(1 0 0 / 0.05)" }}>
                         <Clock className="w-5 h-5" />
                       </div>
@@ -180,36 +179,6 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                     </button>
                   );
                 })}
-
-                {/* Custom option */}
-                <button onClick={() => setUseCustom(true)} className={`flex items-center gap-4 rounded-2xl p-4 text-left border transition ${useCustom ? "bg-card border-primary/50" : "bg-card/50 border-transparent glass"}`}>
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={useCustom ? { background: ACCENT_COLORS[accent], color: "white" } : { background: "oklch(1 0 0 / 0.05)" }}>
-                    <Clock className="w-5 h-5" />
-                  </div>
-                  <div className="flex-1">
-                    {useCustom ? (
-                      <div className="flex items-center gap-2">
-                        <input
-                          autoFocus
-                          type="number"
-                          min={1}
-                          value={customMonths}
-                          onChange={(e) => setCustomMonths(e.target.value.replace(/\D/g, ""))}
-                          onClick={(e) => e.stopPropagation()}
-                          placeholder="e.g. 18"
-                          className="w-20 bg-transparent border-b border-primary text-sm font-semibold focus:outline-none tabular-nums"
-                        />
-                        <span className="text-sm text-muted-foreground">months</span>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="text-sm font-semibold">Custom</div>
-                        <div className="text-xs text-muted-foreground">Enter any number of months</div>
-                      </>
-                    )}
-                  </div>
-                  <div className={`w-5 h-5 rounded-full border-2 ${useCustom ? "border-primary bg-primary" : "border-muted"}`} />
-                </button>
               </div>
             </div>
           )}
@@ -243,7 +212,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                 </div>
                 <Summary k="Target" v={`${goal.toLocaleString()} sats`} />
                 {type === "hodl"
-                  ? <Summary k="Lock duration" v={useCustom ? `${effectiveLockMonths} months` : PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label ?? `${lockMonths}mo`} />
+                  ? <Summary k="Lock duration" v={PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label ?? `${lockMonths}mo`} />
                   : <Summary k="Transfers" v="Flexible (45% early penalty)" />
                 }
               </div>
@@ -251,7 +220,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                 <ShieldCheck className="w-4 h-4 text-[oklch(0.78_0.14_190)] mt-0.5 shrink-0" />
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {type === "hodl"
-                    ? `Your sats will be fully locked for ${useCustom ? `${effectiveLockMonths} months` : PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label}. This is intentional. It keeps your future self protected.`
+                    ? `Your sats will be committed for ${PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label}. You can tap out early with a time-based penalty, which applies only to the amount tapped out.`
                     : "You can withdraw at any time. The 45% penalty is there to keep you disciplined, not to punish you."}
                 </p>
               </div>

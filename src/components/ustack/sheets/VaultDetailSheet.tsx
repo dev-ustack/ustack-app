@@ -5,6 +5,7 @@ import type { Vault } from "@/lib/ustack-data";
 import { useBtcPrice } from "@/lib/hooks/useAppData";
 import { useCurrency } from "@/lib/currency-context";
 import { ACCENT_COLORS, VaultIcon } from "@/lib/vault-theme";
+import { calculateHodlTapOut, formatHodlPenaltyPct } from "@/lib/hodl-penalty";
 
 export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }: {
   open: boolean; vault: Vault | null; onClose: () => void; onDeposit: () => void; onWithdraw: () => void;
@@ -33,6 +34,12 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
   const lockEndDate = vault.lockedUntil
     ? new Date(vault.lockedUntil).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
     : null;
+  const commitmentStartDate = vault.createdAt
+    ? new Date(vault.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  const hodlPenaltyPct = vault.type === "hodl" && vault.currentSats > 0 && vault.createdAt
+    ? calculateHodlTapOut(vault.currentSats, vault.createdAt, vault.lockedUntil).penaltyPct
+    : 0;
 
   // Milestones: hodl → time checkpoints; stack → sats checkpoints
   const milestones = vault.type === "hodl"
@@ -106,7 +113,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
         {vault.type === "hodl" && lockEndDate && (
           <div className="mt-3 flex items-center gap-2 text-[10px] text-muted-foreground">
             <Clock className="w-3 h-3 shrink-0" />
-            <span>Unlocks {lockEndDate}</span>
+            <span>{vault.commitmentMonths ? `${vault.commitmentMonths}-month commitment · ` : ""}Unlocks {lockEndDate}</span>
           </div>
         )}
       </div>
@@ -160,7 +167,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
           <Lock className="w-3.5 h-3.5 text-muted-foreground mt-0.5 shrink-0" />
           <p className="text-xs text-muted-foreground leading-relaxed">
             {vault.type === "hodl"
-              ? `This vault is time-locked until ${lockEndDate}. Early withdrawal carries a ${vault.penaltyPct ?? 45}% penalty.`
+              ? `This vault is committed until ${lockEndDate}${commitmentStartDate ? ` (started ${commitmentStartDate})` : ""}. You can tap out part or all of it now, with a ${formatHodlPenaltyPct(hodlPenaltyPct)} penalty on the amount tapped out.`
               : `This vault is still working toward its goal. Withdrawing early carries a ${vault.penaltyPct ?? 45}% penalty.`}
           </p>
         </div>
@@ -171,9 +178,9 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
           <Zap className="w-4 h-4" /> Add Sats
         </button>
         {vault.type === "hodl" && vault.locked ? (
-          <div className="flex-1 glass font-semibold py-4 rounded-2xl flex items-center justify-center gap-2 opacity-40 cursor-not-allowed select-none text-muted-foreground">
-            <Lock className="w-4 h-4" /> Locked
-          </div>
+          <button onClick={onWithdraw} className="flex-1 bg-[oklch(0.73_0.19_55)]/15 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
+            <ArrowLeftRight className="w-4 h-4" /> Tap Out
+          </button>
         ) : vault.type === "stack" && satsPct < 1 ? (
           <button onClick={onWithdraw} className="flex-1 bg-[oklch(0.73_0.19_55)]/15 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
             <ArrowLeftRight className="w-4 h-4" /> Tap Out

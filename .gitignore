@@ -12,6 +12,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+mobile/.expo/
 dist
 dist-ssr
 .output
@@ -34,3 +35,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+.expo/

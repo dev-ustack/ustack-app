@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Zap, Smartphone, AlertTriangle, Lock, TrendingUp,
@@ -10,6 +10,7 @@ import { fmtSats, type Vault } from "@/lib/ustack-data";
 import { useCurrency } from "@/lib/currency-context";
 import { useWallet, useVaults, useWithdrawFromVault, useSendPayment, useSendOnChainPayment, useEstimateOnChainFee, useBtcPrice, useVerifyPin, useSecurityStatus, useMobileMoneyPayout } from "@/lib/hooks/useAppData";
 import { ACCENT_COLORS, VaultIcon } from "@/lib/vault-theme";
+import { calculateHodlTapOut, formatHodlPenaltyPct } from "@/lib/hodl-penalty";
 import { PinPad } from "../PinPad";
 import { BiometricPrompt } from "../BiometricPrompt";
 
@@ -41,6 +42,7 @@ export function WithdrawSheet({
   const [authError, setAuthError] = useState("");
   const [authMode, setAuthMode] = useState<"biometric" | "pin">("biometric");
   const [pendingAfterAuth, setPendingAfterAuth] = useState<"withdraw" | "warning" | null>(null);
+  const requestIdRef = useRef<string | null>(null);
 
   const { data: wallet } = useWallet();
   const { data: vaults = [] } = useVaults();
@@ -60,9 +62,8 @@ export function WithdrawSheet({
   useEffect(() => {
     if (open && vaultContext) {
       setSource("vault"); setVault(vaultContext);
-      // Only hodl vaults that are still time-locked are completely blocked
-      if (vaultContext.type === "hodl" && vaultContext.locked) setStep("locked");
-      else { setAmount(String(Math.floor(vaultContext.currentSats * 0.1))); setStep("amount"); }
+      setAmount(String(Math.max(1, Math.floor(vaultContext.currentSats * 0.1))));
+      setStep("amount");
     } else if (!open) {
       resetAll();
     }
@@ -72,6 +73,7 @@ export function WithdrawSheet({
     setStep("source"); setSource("balance"); setVault(null);
     setAddress(""); setOnchainAddress(""); setPhone(""); setAmount(""); setError("");
     setAuthPin(""); setAuthError(""); setPendingAfterAuth(null);
+    requestIdRef.current = null;
   };
 
   const requireAuth = (after: "withdraw" | "warning") => {
@@ -109,18 +111,24 @@ export function WithdrawSheet({
 
   const selectVault = (v: Vault) => {
     setVault(v);
-    // Only hodl vaults that are still time-locked are completely blocked
-    if (v.type === "hodl" && v.locked) setStep("locked");
-    else { setAmount(String(Math.floor(v.currentSats * 0.1))); setStep("amount"); }
+    setAmount(String(Math.max(1, Math.floor(v.currentSats * 0.1))));
+    setStep("amount");
   };
 
   const maxAmount = source === "balance" ? availableSats : (vault?.currentSats ?? 0);
   const pct = vault ? vault.currentSats / vault.goalSats : 0;
-  const penaltyPct = vault?.penaltyPct ?? 45;
-  // Penalty only applies to stack vaults that haven't reached their goal.
-  // Hodl vaults are either completely blocked (locked) or free (expired).
-  const isEarly = source === "vault" && vault?.type === "stack" && pct < 1;
-  const penalty = isEarly ? Math.floor((Number(amount) || 0) * penaltyPct / 100) : 0;
+  const hodlCalculation = vault?.type === "hodl" && vault.createdAt && Number(amount) > 0 && Number.isInteger(Number(amount))
+    ? calculateHodlTapOut(Number(amount), vault.createdAt, vault.lockedUntil ?? null)
+    : null;
+  const isEarlyStack = source === "vault" && vault?.type === "stack" && pct < 1;
+  const isEarlyHodl = source === "vault" && vault?.type === "hodl" && !!vault.locked && !!hodlCalculation;
+  const isEarly = isEarlyStack || isEarlyHodl;
+  const penaltyPct = isEarlyHodl
+    ? hodlCalculation?.penaltyPct ?? 0
+    : vault?.penaltyPct ?? 45;
+  const penalty = isEarlyHodl
+    ? hodlCalculation?.penaltySats ?? 0
+    : isEarlyStack ? Math.floor((Number(amount) || 0) * penaltyPct / 100) : 0;
   const receiveAmount = Number(amount) - penalty;
 
   const isValidOnchain = (addr: string) =>
@@ -155,7 +163,12 @@ export function WithdrawSheet({
     setError("");
     try {
       if (source === "vault" && vault) {
-        await withdrawFromVault.mutateAsync({ vaultId: vault.id, amountSats: Number(amount) });
+        if (!requestIdRef.current) {
+          requestIdRef.current = typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `vault-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        }
+        await withdrawFromVault.mutateAsync({ vaultId: vault.id, amountSats: Number(amount), requestId: requestIdRef.current });
       } else if (source === "balance" && method === "lightning") {
         await sendPayment.mutateAsync({ paymentRequest: address.trim(), amountSats: Number(amount) });
       } else if (source === "balance" && method === "onchain") {
@@ -179,8 +192,9 @@ export function WithdrawSheet({
 
   const titleMap: Record<Step, string | undefined> = {
     source: "Transfer", vault: "Select Vault", locked: vault?.name,
-    amount: vaultContext ? vaultContext.name : (source === "balance" ? "Available Balance" : vault?.name),
-    warning: "Early Transfer", auth: "Authorize Transfer", done: "Transfer Sent",
+     amount: vaultContext ? vaultContext.name : (source === "balance" ? "Available Balance" : vault?.name),
+     warning: vault?.type === "hodl" ? "HODL Tap-Out Confirmation" : "Early Transfer",
+     auth: "Authorize Transfer", done: "Transfer Sent",
   };
 
   return (
@@ -470,20 +484,31 @@ export function WithdrawSheet({
             <div className="rounded-2xl border border-[oklch(0.73_0.19_55)]/30 bg-[oklch(0.73_0.19_55)]/10 p-5">
               <div className="flex items-center gap-2 mb-3">
                 <AlertTriangle className="w-5 h-5 text-[oklch(0.73_0.19_55)]" />
-                <div className="text-sm font-semibold">Tap-Out Penalty</div>
+                <div className="text-sm font-semibold">{vault.type === "hodl" ? "Confirm HODL Tap-Out" : "Tap-Out Penalty"}</div>
               </div>
               <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
-                Your <span className="text-foreground font-semibold">{vault.name}</span> vault hasn't reached its goal yet. Tapping out early costs you {penaltyPct}%, designed to keep you from spending what you're saving.
+                {vault.type === "hodl"
+                  ? <>You are tapping out <span className="text-foreground font-semibold">{fmtSats(Number(amount))}</span> from <span className="text-foreground font-semibold">{vault.name}</span> before maturity. The penalty is based on exact elapsed commitment time and applies only to this amount.</>
+                  : <>Your <span className="text-foreground font-semibold">{vault.name}</span> vault hasn't reached its goal yet. Tapping out early costs you {formatHodlPenaltyPct(penaltyPct)}.</>}
               </p>
               <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                <div className="flex justify-between"><span>Current vault balance</span><span className="text-foreground font-semibold">{fmtSats(vault.currentSats)}</span></div>
                 <div className="flex justify-between"><span>Withdrawal amount</span><span className="text-foreground font-semibold">{fmtSats(Number(amount))}</span></div>
-                <div className="flex justify-between text-[oklch(0.85_0.15_55)]"><span>Tap-out penalty ({penaltyPct}%)</span><span className="font-semibold">−{fmtSats(penalty)}</span></div>
+                <div className="flex justify-between text-[oklch(0.85_0.15_55)]"><span>Tap-out penalty ({formatHodlPenaltyPct(penaltyPct)})</span><span className="font-semibold">−{fmtSats(penalty)}</span></div>
                 <div className="h-px bg-white/10 my-1" />
                 <div className="flex justify-between"><span>You receive</span><span className="text-foreground font-semibold">{fmtSats(receiveAmount)}</span></div>
               </div>
-              <div className="mt-4 rounded-xl bg-white/5 px-3 py-2.5 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Goal progress</span>
-                <span className="font-semibold">{pct > 0 && Math.round(pct * 100) === 0 ? "<1" : Math.round(pct * 100)}% of {vault.goalSats.toLocaleString()} sats</span>
+              <div className="mt-4 rounded-xl bg-white/5 px-3 py-3 flex flex-col gap-2 text-xs">
+                {vault.type === "hodl" && hodlCalculation ? (
+                  <>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Commitment period</span><span className="font-semibold">{vault.commitmentMonths ? `${vault.commitmentMonths} months` : "Time lock"}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Start date</span><span className="font-semibold">{vault.createdAt ? new Date(vault.createdAt).toLocaleDateString("en-GB") : "—"}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Maturity date</span><span className="font-semibold">{vault.lockedUntil ? new Date(vault.lockedUntil).toLocaleDateString("en-GB") : "—"}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Commitment progress</span><span className="font-semibold">{Math.round(hodlCalculation.progress * 100)}%</span></div>
+                  </>
+                ) : (
+                  <div className="flex justify-between"><span className="text-muted-foreground">Goal progress</span><span className="font-semibold">{pct > 0 && Math.round(pct * 100) === 0 ? "<1" : Math.round(pct * 100)}% of {vault.goalSats.toLocaleString()} sats</span></div>
+                )}
               </div>
             </div>
             {error && <p className="mt-3 text-sm text-destructive text-center">{error}</p>}

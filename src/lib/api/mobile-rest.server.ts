@@ -11,6 +11,8 @@ import { createLightningInvoice, getLightningInvoiceStatus } from "./blink.serve
 import { requestPayment, getLipilaStatus } from "./lipila.server";
 import { settleMobileMoneyDeposit } from "./mobile-money-reconciliation.server";
 import { hashPin, verifyPinHash, signTxAuthToken } from "../security.server";
+import { HODL_COMMITMENT_MONTHS, addHodlCommitmentMonths } from "../hodl-penalty";
+import { withdrawFromVaultAtomic } from "./vault-withdrawal.server";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -78,7 +80,8 @@ function normalizeVault(v: Record<string, unknown>) {
     streakDays: Number(v.streak_days),
     lockProgressPct: lockDurationMs > 0 ? Math.min((nowMs - createdMs) / lockDurationMs, 1) : 0,
     locked: !!v.locked_until && new Date(v.locked_until as string) > new Date(),
-    lockedUntil: v.locked_until, penaltyPct: v.withdrawal_penalty_pct,
+     lockedUntil: v.locked_until, commitmentMonths: v.commitment_months == null ? null : Number(v.commitment_months),
+     penaltyPct: v.withdrawal_penalty_pct,
     status: v.status, createdAt: v.created_at,
   };
 }
@@ -261,13 +264,18 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       };
       if (!name || !vaultType || !goalSats) return err("name, vaultType, goalSats required");
 
-      const lockedUntil = (lockMonths as number) > 0
-        ? new Date(Date.now() + (lockMonths as number) * 30 * 86400000).toISOString()
+      if (vaultType === "hodl" && !HODL_COMMITMENT_MONTHS.includes(Number(lockMonths) as 3 | 6 | 12 | 18 | 24)) {
+        return err("HODL commitment must be 3, 6, 12, 18, or 24 months");
+      }
+      const commitmentStart = new Date();
+      const lockedUntil = vaultType === "hodl"
+        ? addHodlCommitmentMonths(commitmentStart, Number(lockMonths)).toISOString()
         : null;
+      const commitmentMonths = vaultType === "hodl" ? Number(lockMonths) : null;
       const vault = await queryOne(
-        `INSERT INTO vaults(user_id,name,vault_type,emoji,accent,goal_sats,goal_fiat,currency,locked_until,withdrawal_penalty_pct)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [payload.sub, name, vaultType, emoji, accent, goalSats, goalFiat ?? null, currency, lockedUntil, vaultType === "stack" ? 45 : 0]
+        `INSERT INTO vaults(user_id,name,vault_type,emoji,accent,goal_sats,goal_fiat,currency,locked_until,commitment_months,withdrawal_penalty_pct)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [payload.sub, name, vaultType, emoji, accent, goalSats, goalFiat ?? null, currency, lockedUntil, commitmentMonths, vaultType === "stack" ? 45 : 0]
       );
       await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_created',$2,$3)`,
         [payload.sub, `Created "${name}" vault`, `${vaultType} Vault`]);
@@ -313,32 +321,19 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
     if (vaultWithdraw && method === "POST") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const { amountSats } = await bodyJson(request) as { amountSats: number };
-      const vaultId = vaultWithdraw[1];
-
-      const vault = await queryOne<{ id: string; name: string; vault_type: string; current_sats: number; goal_sats: number; locked_until: string | null; withdrawal_penalty_pct: number }>(
-        `SELECT * FROM vaults WHERE id=$1 AND user_id=$2 AND status='active'`, [vaultId, payload.sub]
-      );
-      if (!vault) return err("Vault not found", 404);
-      if (Number(vault.current_sats) < amountSats) return err("Insufficient vault balance");
-      if (vault.vault_type === "hodl" && vault.locked_until && new Date(vault.locked_until) > new Date())
-        return err("Hodl vault is time-locked. Cannot withdraw yet.");
-
-      let penalty = 0;
-      if (vault.vault_type === "stack") {
-        const pct = Number(vault.current_sats) / Number(vault.goal_sats);
-        if (pct < 1 && vault.withdrawal_penalty_pct > 0) penalty = Math.floor(amountSats * vault.withdrawal_penalty_pct / 100);
+      const { amountSats, requestId } = await bodyJson(request) as { amountSats: number; requestId?: string };
+      if (!Number.isInteger(amountSats) || amountSats <= 0) return err("amountSats must be a positive whole number");
+      try {
+        return json(await withdrawFromVaultAtomic({
+          userId: payload.sub,
+          vaultId: vaultWithdraw[1],
+          amountSats,
+          requestId,
+        }));
+      } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : "Withdrawal failed";
+        return err(message, message === "Vault not found" ? 404 : 400);
       }
-      const net = amountSats - penalty;
-
-      await execute(`UPDATE vaults SET current_sats=current_sats-$1,updated_at=NOW() WHERE id=$2`, [amountSats, vaultId]);
-      await execute(`UPDATE wallets SET available_sats=available_sats+$1,vault_sats=vault_sats-$2,updated_at=NOW() WHERE user_id=$3`, [net, amountSats, payload.sub]);
-      await execute(`INSERT INTO transactions(user_id,vault_id,type,amount_sats,status,method,metadata) VALUES($1,$2,'vault_withdraw',$3,'confirmed','internal',$4)`,
-        [payload.sub, vaultId, amountSats, JSON.stringify({ penalty, net })]);
-      await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_withdraw',$2,$3)`,
-        [payload.sub, `Withdrew ${net} sats from ${vault.name}`, penalty > 0 ? `${vault.withdrawal_penalty_pct}% penalty applied` : vault.name]);
-
-      return json({ ok: true, net, penalty });
     }
 
     // ── Lightning ────────────────────────────────────────────────────────────────

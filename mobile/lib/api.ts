@@ -92,8 +92,10 @@ export const api = {
     apiRequest<Vault>('/vaults', { method: 'POST', body: JSON.stringify(data) }),
   depositToVault: (id: string, amountSats: number) =>
     apiRequest<{ ok: boolean; newBalance: number }>(`/vaults/${id}/deposit`, { method: 'POST', body: JSON.stringify({ amountSats }) }),
-  withdrawFromVault: (id: string, amountSats: number) =>
-    apiRequest<{ ok: boolean; net: number; penalty: number }>(`/vaults/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ amountSats }) }),
+  withdrawFromVault: (id: string, amountSats: number, requestId?: string) =>
+    apiRequest<{ ok: boolean; net: number; penalty: number; penaltyPct: number; progress: number }>(
+      `/vaults/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ amountSats, requestId }) }
+    ),
 
   // Lightning
   createInvoice: (amountSats: number, vaultId?: string, memo?: string) =>
@@ -141,7 +143,7 @@ export interface Vault {
   accent: string; goalSats: number; currentSats: number; goalFiat: number;
   currency: string; daysRemaining: number; daysSinceCreated: number; streakDays: number;
   lockProgressPct: number; locked: boolean; lockedUntil: string | null;
-  penaltyPct: number; status: string; createdAt: string;
+  commitmentMonths: number | null; penaltyPct: number; status: string; createdAt: string;
 }
 
 export interface CreateVaultInput {

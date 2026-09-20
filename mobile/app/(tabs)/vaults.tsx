@@ -33,12 +33,14 @@ export default function VaultsScreen() {
   const [accent, setAccent] = useState<string>('btc');
   const [vaultType, setVaultType] = useState<'stack' | 'hodl'>('stack');
   const [goalSats, setGoalSats] = useState('');
+  const [lockMonths, setLockMonths] = useState(6);
   const [error, setError] = useState('');
 
   const createMutation = useMutation({
     mutationFn: () => api.createVault({
       name, emoji, accent, vaultType,
       goalSats: parseInt(goalSats.replace(/,/g, '')) || 0,
+      lockMonths: vaultType === 'hodl' ? lockMonths : 0,
       currency: 'ZMW',
     }),
     onSuccess: () => {
@@ -51,7 +53,7 @@ export default function VaultsScreen() {
 
   function resetForm() {
     setName(''); setEmoji('💰'); setAccent('btc');
-    setVaultType('stack'); setGoalSats(''); setError('');
+    setVaultType('stack'); setGoalSats(''); setLockMonths(6); setError('');
   }
 
   function handleCreate() {
@@ -177,6 +179,26 @@ export default function VaultsScreen() {
                 keyboardType="number-pad"
               />
 
+              {vaultType === 'hodl' && (
+                <>
+                  <Text style={styles.fieldLabel}>Commitment period</Text>
+                  <View style={styles.durationGrid}>
+                    {[3, 6, 12, 18, 24].map(months => (
+                      <TouchableOpacity
+                        key={months}
+                        style={[styles.durationBtn, lockMonths === months && styles.durationBtnActive]}
+                        onPress={() => setLockMonths(months)}
+                      >
+                        <Text style={[styles.durationText, lockMonths === months && styles.durationTextActive]}>
+                          {months === 12 ? '1 year' : `${months} months`}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <Text style={styles.durationHint}>Tap out is available before maturity with a time-based penalty.</Text>
+                </>
+              )}
+
               {error ? <Text style={styles.error}>{error}</Text> : null}
             </ScrollView>
 
@@ -232,6 +254,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.border,
     color: Colors.foreground, fontSize: 16, paddingHorizontal: 14, paddingVertical: 14,
   },
+  durationGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  durationBtn: { width: '31%', minHeight: 42, backgroundColor: Colors.card, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  durationBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  durationText: { color: Colors.mutedForeground, fontSize: 12, fontWeight: '600' },
+  durationTextActive: { color: Colors.primaryForeground },
+  durationHint: { color: Colors.mutedForeground, fontSize: 12, lineHeight: 17, marginTop: 8 },
   error: { color: Colors.destructive, fontSize: 14, marginTop: 4 },
   createMutBtn: { backgroundColor: Colors.primary, borderRadius: Colors.radius, paddingVertical: 16, alignItems: 'center', marginTop: 16 },
   btnDisabled: { opacity: 0.45 },
