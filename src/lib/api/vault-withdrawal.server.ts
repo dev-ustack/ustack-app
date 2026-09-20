@@ -1,5 +1,5 @@
-import { withTransaction } from "../db/index.server";
-import { calculateHodlTapOut } from "../hodl-penalty";
+import { withTransaction } from "../db/index.server.ts";
+import { calculateHodlTapOut } from "../hodl-penalty.ts";
 
 interface VaultRow {
   id: string;

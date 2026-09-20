@@ -38,7 +38,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
     ? new Date(vault.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
     : null;
   const hodlPenaltyPct = vault.type === "hodl" && vault.currentSats > 0 && vault.createdAt
-    ? calculateHodlTapOut(vault.currentSats, vault.createdAt, vault.lockedUntil).penaltyPct
+    ? calculateHodlTapOut(vault.currentSats, vault.createdAt, vault.lockedUntil ?? null).penaltyPct
     : 0;
 
   // Milestones: hodl → time checkpoints; stack → sats checkpoints
