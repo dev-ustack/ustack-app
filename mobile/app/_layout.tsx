@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AppState, AppStateStatus, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -97,8 +97,10 @@ function AppLockWrapper({ children }: { children: React.ReactNode }) {
     const notifSub = addNotificationListener(() => {
       queryClient.invalidateQueries({ queryKey: ['/notifications'] });
     });
-    const responseSub = addResponseListener(() => {
+    const responseSub = addResponseListener((response) => {
       queryClient.invalidateQueries({ queryKey: ['/notifications'] });
+      const data = response.notification.request.content.data as { type?: string } | undefined;
+      if (data?.type === 'stack_reminder') router.push('/(tabs)/activity');
     });
     return () => { notifSub.remove(); responseSub.remove(); };
   }, []);

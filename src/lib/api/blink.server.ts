@@ -1,6 +1,10 @@
 import { getServerConfig } from "../config.server";
-import { creditWallet } from "./wallet.functions";
+import { creditVault, creditWallet } from "./wallet.functions";
 import { execute, queryOne } from "../db/index.server";
+import {
+  markScheduledContributionCompleted,
+  validateScheduledContribution,
+} from "./stack-contributions.server";
 
 export interface Invoice {
   paymentRequest: string;
@@ -85,18 +89,26 @@ export async function createLightningInvoice(
   userId: string,
   amountSats: number,
   memo?: string,
-  vaultId?: string
+  vaultId?: string,
+  scheduledContributionId?: string,
 ): Promise<Invoice> {
   const config = getServerConfig();
+  if (scheduledContributionId) {
+    if (!vaultId) throw new Error("Scheduled contribution requires a Stack Vault destination");
+    await validateScheduledContribution(scheduledContributionId, userId, vaultId);
+  }
 
   if (config.mockBlink) {
     const mockHash = `mock_${Date.now()}_${userId.slice(0, 8)}`;
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
     await execute(
-      `INSERT INTO transactions(user_id, type, amount_sats, status, method, lightning_invoice, lightning_payment_hash, vault_id)
-       VALUES($1,'deposit',$2,'pending','lightning',$3,$4,$5)`,
-      [userId, amountSats, `lnbc_mock_${mockHash}`, mockHash, vaultId ?? null]
+      `INSERT INTO transactions(
+         user_id, type, amount_sats, status, method, lightning_invoice,
+         lightning_payment_hash, vault_id, scheduled_contribution_id
+       )
+       VALUES($1,'deposit',$2,'pending','lightning',$3,$4,$5,$6)`,
+      [userId, amountSats, `lnbc_mock_${mockHash}`, mockHash, vaultId ?? null, scheduledContributionId ?? null]
     );
 
     return {
@@ -145,9 +157,12 @@ export async function createLightningInvoice(
   }
 
   await execute(
-    `INSERT INTO transactions(user_id, type, amount_sats, status, method, lightning_invoice, lightning_payment_hash, vault_id)
-     VALUES($1,'deposit',$2,'pending','lightning',$3,$4,$5)`,
-    [userId, amountSats, result.invoice.paymentRequest, result.invoice.paymentHash, vaultId ?? null]
+    `INSERT INTO transactions(
+       user_id, type, amount_sats, status, method, lightning_invoice,
+       lightning_payment_hash, vault_id, scheduled_contribution_id
+     )
+     VALUES($1,'deposit',$2,'pending','lightning',$3,$4,$5,$6)`,
+    [userId, amountSats, result.invoice.paymentRequest, result.invoice.paymentHash, vaultId ?? null, scheduledContributionId ?? null]
   );
 
   return {
@@ -427,12 +442,18 @@ export async function payOnChain(
 
 // Confirm a mock invoice payment (dev/testing tool)
 export async function confirmMockPayment(paymentHash: string): Promise<void> {
-  const tx = await queryOne<{ user_id: string; amount_sats: string }>(
-    `SELECT user_id, amount_sats FROM transactions WHERE lightning_payment_hash=$1 AND status='pending'`,
+  const tx = await queryOne<{
+    user_id: string; amount_sats: string; vault_id: string | null;
+    scheduled_contribution_id: string | null;
+  }>(
+    `SELECT user_id, amount_sats, vault_id, scheduled_contribution_id
+     FROM transactions WHERE lightning_payment_hash=$1 AND status='pending'`,
     [paymentHash]
   );
   if (!tx) throw new Error("Transaction not found or already confirmed");
 
   await execute(`UPDATE transactions SET status='confirmed', updated_at=NOW() WHERE lightning_payment_hash=$1`, [paymentHash]);
-  await creditWallet(tx.user_id, Number(tx.amount_sats));
+  if (tx.vault_id) await creditVault(tx.user_id, tx.vault_id, Number(tx.amount_sats));
+  else await creditWallet(tx.user_id, Number(tx.amount_sats));
+  await markScheduledContributionCompleted(tx.scheduled_contribution_id, Number(tx.amount_sats));
 }

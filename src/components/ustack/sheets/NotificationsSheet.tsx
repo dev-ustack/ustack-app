@@ -1,20 +1,30 @@
 import { useEffect } from "react";
 import { Sheet } from "./Sheet";
-import { Trophy, ArrowDownToLine, ShieldCheck, Sparkles, AlertTriangle, Loader2 } from "lucide-react";
-import { useNotifications, useMarkNotificationsRead } from "@/lib/hooks/useAppData";
+import { Trophy, ArrowDownToLine, ShieldCheck, Sparkles, AlertTriangle, Loader2, CalendarDays } from "lucide-react";
+import { useNotifications, useMarkNotificationsRead, useSkipStackContribution } from "@/lib/hooks/useAppData";
 
 const iconMap = {
   milestone: Trophy, deposit: ArrowDownToLine, protection: ShieldCheck,
-  summary: Sparkles, warning: AlertTriangle,
+  summary: Sparkles, warning: AlertTriangle, stack_reminder: CalendarDays,
 } as const;
 const colorMap: Record<string, string> = {
   milestone: "oklch(0.86 0.13 160)", deposit: "oklch(0.73 0.19 55)", protection: "oklch(0.82 0.17 140)",
   summary: "oklch(0.74 0.18 55)", warning: "oklch(0.73 0.19 55)",
+  stack_reminder: "oklch(0.82 0.17 140)",
 };
 
-export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NotificationsSheet({
+  open,
+  onClose,
+  onAddStackContribution,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onAddStackContribution: (vaultId: string, amountSats: number, contributionId: string) => void;
+}) {
   const { data: notifications = [], isLoading } = useNotifications();
   const { mutate: markRead } = useMarkNotificationsRead();
+  const skipContribution = useSkipStackContribution();
 
   useEffect(() => {
     if (open) {
@@ -47,6 +57,43 @@ export function NotificationsSheet({ open, onClose }: { open: boolean; onClose: 
                     {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.body}</div>
+                  {n.kind === "stack_reminder" && n.data?.scheduledContributionId && (
+                    n.contributionActionable ? (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          onClick={() => onAddStackContribution(
+                            n.data!.vaultId!,
+                            n.data!.amountSats!,
+                            n.data!.scheduledContributionId!,
+                          )}
+                          className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"
+                        >
+                          Add planned amount
+                        </button>
+                        <button
+                          onClick={() => onAddStackContribution(
+                            n.data!.vaultId!,
+                            0,
+                            n.data!.scheduledContributionId!,
+                          )}
+                          className="rounded-lg glass px-3 py-2 text-xs font-semibold"
+                        >
+                          Custom Amount
+                        </button>
+                        <button
+                          onClick={() => skipContribution.mutate(n.data!.scheduledContributionId!)}
+                          disabled={skipContribution.isPending}
+                          className="rounded-lg glass px-3 py-2 text-xs text-muted-foreground disabled:opacity-50"
+                        >
+                          Not Able Right Now
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-2 text-xs font-medium text-muted-foreground">
+                        {n.contributionStatus ? `Contribution ${n.contributionStatus}` : "Reminder unavailable"}
+                      </div>
+                    )
+                  )}
                   <div className="text-[10px] text-muted-foreground/70 mt-1">{n.when}</div>
                 </div>
               </div>

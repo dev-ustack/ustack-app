@@ -1,16 +1,21 @@
-import { Lock, TrendingUp, Calendar, Flame, Zap, ArrowLeftRight, Trophy, Check, Clock, Target } from "lucide-react";
+import { Lock, TrendingUp, Calendar, Flame, Zap, ArrowLeftRight, Trophy, Check, Clock, Target, Pencil } from "lucide-react";
 import { Sheet } from "./Sheet";
 import { ProgressRing } from "../ProgressRing";
 import type { Vault } from "@/lib/ustack-data";
-import { useBtcPrice } from "@/lib/hooks/useAppData";
+import { useBtcPrice, useStackContributionHistory } from "@/lib/hooks/useAppData";
 import { useCurrency } from "@/lib/currency-context";
 import { ACCENT_COLORS, VaultIcon } from "@/lib/vault-theme";
 import { calculateHodlTapOut, formatHodlPenaltyPct } from "@/lib/hodl-penalty";
+import { formatStackFrequency } from "@/lib/stack-schedule";
 
-export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }: {
+export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, onEditStack }: {
   open: boolean; vault: Vault | null; onClose: () => void; onDeposit: () => void; onWithdraw: () => void;
+  onEditStack: () => void;
 }) {
   const { data: btcPrice } = useBtcPrice();
+  const { data: contributionHistory = [] } = useStackContributionHistory(
+    vault?.type === "stack" ? vault.id : null,
+  );
   const priceZmw = btcPrice?.priceZmw;
   const { fmtValue } = useCurrency();
 
@@ -18,6 +23,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
 
   const accent = ACCENT_COLORS[vault.accent] ?? ACCENT_COLORS.btc;
   const satsPct = vault.goalSats > 0 ? vault.currentSats / vault.goalSats : 0;
+  const remainingSats = Math.max(0, vault.goalSats - vault.currentSats);
 
   const fmtPct = (p: number) => {
     if (p <= 0) return "0%";
@@ -135,6 +141,85 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
         )}
       </div>
 
+      {vault.type === "stack" && (
+        <div className="mt-5 rounded-2xl glass p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-xs uppercase tracking-widest text-muted-foreground">Stack contribution plan</div>
+              {vault.goalDescription && <p className="text-sm mt-2">{vault.goalDescription}</p>}
+            </div>
+            <button onClick={onEditStack} className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary shrink-0">
+              <Pencil className="w-3.5 h-3.5" /> Edit plan
+            </button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-y-3 text-xs">
+            <PlanValue label="Remaining" value={`${remainingSats.toLocaleString()} sats`} />
+            <PlanValue label="Completed" value={fmtPct(satsPct)} />
+            <PlanValue
+              label="Contribution plan"
+              value={vault.contributionFrequency
+                ? formatStackFrequency(vault.contributionFrequency, vault.scheduledContributionDay ?? null)
+                : "Not set"}
+            />
+            <PlanValue
+              label="Planned amount"
+              value={vault.scheduledContributionAmountSats
+                ? `${vault.scheduledContributionAmountSats.toLocaleString()} sats`
+                : "Not set"}
+            />
+            <PlanValue
+              label="Next scheduled contribution"
+              value={vault.nextContributionDate
+                ? new Date(`${vault.nextContributionDate}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+                : "Not set"}
+            />
+            <PlanValue label="Reminders" value={vault.contributionRemindersEnabled ? "On" : "Off"} />
+          </div>
+          <p className="mt-3 text-[11px] text-muted-foreground">
+            Reminders never move money. You can contribute manually at any time; funds count after a deposit is confirmed.
+          </p>
+        </div>
+      )}
+
+      {vault.type === "stack" && (
+        <div className="mt-5">
+          <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
+            Scheduled contribution history
+          </div>
+          {contributionHistory.length === 0 ? (
+            <div className="rounded-xl glass p-4 text-xs text-muted-foreground">
+              No scheduled occurrences yet.
+            </div>
+          ) : (
+            <div className="rounded-2xl glass divide-y divide-white/5 px-4">
+              {contributionHistory.map((item) => (
+                <div key={item.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <div className="text-sm font-medium">
+                      {new Date(`${item.scheduled_date}T12:00:00`).toLocaleDateString("en-GB", {
+                        day: "numeric", month: "short", year: "numeric",
+                      })}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      {item.status === "completed" && item.actual_amount_sats
+                        ? `${Number(item.actual_amount_sats).toLocaleString()} sats contributed`
+                        : `${Number(item.planned_amount_sats).toLocaleString()} sats planned`}
+                    </div>
+                  </div>
+                  <span className={`text-xs font-semibold capitalize ${
+                    item.status === "completed" ? "text-emerald-400"
+                      : item.status === "failed" ? "text-destructive"
+                        : item.status === "skipped" ? "text-primary" : "text-muted-foreground"
+                  }`}>
+                    {item.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Milestones */}
       <div className="mt-5">
         <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
@@ -192,6 +277,15 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw }
         )}
       </div>
     </Sheet>
+  );
+}
+
+function PlanValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
+      <div className="font-semibold mt-0.5">{value}</div>
+    </div>
   );
 }
 

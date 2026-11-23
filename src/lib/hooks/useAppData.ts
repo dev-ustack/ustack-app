@@ -1,7 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/lib/context/auth-context";
 import { getWallet } from "@/lib/api/wallet.functions";
-import { getVaults, createVault, depositToVault, withdrawFromVault } from "@/lib/api/vault.functions";
+import {
+  getVaults,
+  createVault,
+  depositToVault,
+  withdrawFromVault,
+  updateStackVault,
+  getStackContributionHistory,
+  skipStackContribution,
+} from "@/lib/api/vault.functions";
 import { getActivity, getNotifications, markNotificationsRead, getTransactions } from "@/lib/api/activity.functions";
 import { getBtcPrice } from "@/lib/api/price.functions";
 import { createInvoice, sendPayment, sendOnChainPayment, estimateOnChainFee, mobileMoneySend, mobileMoneyPayout, checkMomoStatus, checkInvoiceStatus, confirmMockInvoice } from "@/lib/api/lightning.functions";
@@ -46,8 +54,57 @@ export function useCreateVault() {
       goalFiat?: number;
       currency?: string;
       lockMonths?: number;
+      goalDescription?: string;
+      contributionFrequency?: "daily" | "weekly" | "monthly";
+      scheduledContributionAmountSats?: number;
+      scheduledContributionDay?: number;
+      contributionRemindersEnabled?: boolean;
     }) => createVault({ data: { ...vars, token: token! } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["vaults"] }),
+  });
+}
+
+export function useUpdateStackVault() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: {
+      vaultId: string;
+      name: string;
+      goalSats: number;
+      goalDescription: string;
+      contributionFrequency: "daily" | "weekly" | "monthly";
+      scheduledContributionAmountSats: number;
+      scheduledContributionDay: number | null;
+      contributionRemindersEnabled: boolean;
+    }) => updateStackVault({ data: { ...vars, token: token! } }),
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ["vaults"] });
+      qc.invalidateQueries({ queryKey: ["stackContributions", vars.vaultId] });
+    },
+  });
+}
+
+export function useStackContributionHistory(vaultId: string | null) {
+  const { token, isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: ["stackContributions", vaultId, token],
+    queryFn: () => getStackContributionHistory({ data: { token: token!, vaultId: vaultId! } }),
+    enabled: !!token && isAuthenticated && !!vaultId,
+    staleTime: 15_000,
+  });
+}
+
+export function useSkipStackContribution() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (contributionId: string) =>
+      skipStackContribution({ data: { token: token!, contributionId } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["notifications"] });
+      qc.invalidateQueries({ queryKey: ["stackContributions"] });
+    },
   });
 }
 
@@ -55,12 +112,13 @@ export function useDepositToVault() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { vaultId: string; amountSats: number }) =>
+    mutationFn: (vars: { vaultId: string; amountSats: number; scheduledContributionId?: string }) =>
       depositToVault({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["vaults"] });
       qc.invalidateQueries({ queryKey: ["wallet"] });
       qc.invalidateQueries({ queryKey: ["activity"] });
+      qc.invalidateQueries({ queryKey: ["stackContributions"] });
     },
   });
 }
@@ -75,6 +133,7 @@ export function useWithdrawFromVault() {
       qc.invalidateQueries({ queryKey: ["vaults"] });
       qc.invalidateQueries({ queryKey: ["wallet"] });
       qc.invalidateQueries({ queryKey: ["activity"] });
+      qc.invalidateQueries({ queryKey: ["stackContributions"] });
     },
   });
 }
@@ -136,7 +195,7 @@ export function useBtcPrice() {
 export function useCreateInvoice() {
   const { token } = useAuth();
   return useMutation({
-    mutationFn: (vars: { amountSats: number; memo?: string; vaultId?: string }) =>
+    mutationFn: (vars: { amountSats: number; memo?: string; vaultId?: string; scheduledContributionId?: string }) =>
       createInvoice({ data: { ...vars, token: token! } }),
   });
 }
@@ -182,7 +241,10 @@ export function useMobileMoneyDeposit() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { phone: string; amountSats: number; provider: "airtel" | "mtn" | "zamtel"; vaultId?: string }) =>
+    mutationFn: (vars: {
+      phone: string; amountSats: number; provider: "airtel" | "mtn" | "zamtel";
+      vaultId?: string; scheduledContributionId?: string;
+    }) =>
       mobileMoneySend({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["wallet"] });
@@ -217,6 +279,7 @@ export function useCheckMomoStatus(lipilaTransactionId: string | null) {
         qc.invalidateQueries({ queryKey: ["vaults"] });
         qc.invalidateQueries({ queryKey: ["activity"] });
         qc.invalidateQueries({ queryKey: ["notifications"] });
+        qc.invalidateQueries({ queryKey: ["stackContributions"] });
       }
       return result;
     },
@@ -263,6 +326,7 @@ export function useCheckInvoiceStatus(paymentHash: string | null) {
         qc.invalidateQueries({ queryKey: ["vaults"] });
         qc.invalidateQueries({ queryKey: ["activity"] });
         qc.invalidateQueries({ queryKey: ["notifications"] });
+        qc.invalidateQueries({ queryKey: ["stackContributions"] });
       }
       return result;
     },

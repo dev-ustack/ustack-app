@@ -90,23 +90,25 @@ export const api = {
   vault: (id: string) => apiRequest<Vault>(`/vaults/${id}`),
   createVault: (data: CreateVaultInput) =>
     apiRequest<Vault>('/vaults', { method: 'POST', body: JSON.stringify(data) }),
-  depositToVault: (id: string, amountSats: number) =>
-    apiRequest<{ ok: boolean; newBalance: number }>(`/vaults/${id}/deposit`, { method: 'POST', body: JSON.stringify({ amountSats }) }),
+  updateStackVault: (id: string, data: StackPlanInput) =>
+    apiRequest<Vault>(`/vaults/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  depositToVault: (id: string, amountSats: number, scheduledContributionId?: string) =>
+    apiRequest<{ ok: boolean; newBalance: number }>(`/vaults/${id}/deposit`, { method: 'POST', body: JSON.stringify({ amountSats, scheduledContributionId }) }),
   withdrawFromVault: (id: string, amountSats: number, requestId?: string) =>
     apiRequest<{ ok: boolean; net: number; penalty: number; penaltyPct: number; progress: number }>(
       `/vaults/${id}/withdraw`, { method: 'POST', body: JSON.stringify({ amountSats, requestId }) }
     ),
 
   // Lightning
-  createInvoice: (amountSats: number, vaultId?: string, memo?: string) =>
-    apiRequest<LightningInvoice>('/lightning/invoice', { method: 'POST', body: JSON.stringify({ amountSats, vaultId, memo }) }),
+  createInvoice: (amountSats: number, vaultId?: string, memo?: string, scheduledContributionId?: string) =>
+    apiRequest<LightningInvoice>('/lightning/invoice', { method: 'POST', body: JSON.stringify({ amountSats, vaultId, memo, scheduledContributionId }) }),
   invoiceStatus: (paymentHash: string) =>
     apiRequest<{ status: string; amountSats: number }>(`/lightning/status/${paymentHash}`),
 
   // Mobile money
-  momoDeposit: (phone: string, amountSats: number, provider: string, vaultId?: string) =>
+  momoDeposit: (phone: string, amountSats: number, provider: string, vaultId?: string, scheduledContributionId?: string) =>
     apiRequest<{ ok: boolean; pending: boolean; amountZmw: number; transactionId?: string; txId: string }>(
-      '/mobile-money/deposit', { method: 'POST', body: JSON.stringify({ phone, amountSats, provider, vaultId }) }
+      '/mobile-money/deposit', { method: 'POST', body: JSON.stringify({ phone, amountSats, provider, vaultId, scheduledContributionId }) }
     ),
   momoDepositStatus: (txId: string) =>
     apiRequest<{ status: string; amountSats: number }>(`/mobile-money/deposit/status?txId=${encodeURIComponent(txId)}`),
@@ -116,6 +118,10 @@ export const api = {
   transactions: (limit = 30) => apiRequest<Transaction[]>(`/transactions?limit=${limit}`),
   notifications: () => apiRequest<Notif[]>('/notifications'),
   markNotificationsRead: () => apiRequest('/notifications/read', { method: 'POST' }),
+  stackContributionHistory: (vaultId: string) =>
+    apiRequest<ScheduledContribution[]>(`/stack-contributions?vaultId=${encodeURIComponent(vaultId)}`),
+  skipStackContribution: (contributionId: string) =>
+    apiRequest<{ ok: boolean; status: string }>(`/stack-contributions/${encodeURIComponent(contributionId)}/skip`, { method: 'POST' }),
 
   // Price
   price: () => apiRequest<{ priceUsd: number; priceZmw: number; change30m: number }>('/price'),
@@ -144,11 +150,34 @@ export interface Vault {
   currency: string; daysRemaining: number; daysSinceCreated: number; streakDays: number;
   lockProgressPct: number; locked: boolean; lockedUntil: string | null;
   commitmentMonths: number | null; penaltyPct: number; status: string; createdAt: string;
+  goalDescription: string; contributionFrequency: 'daily' | 'weekly' | 'monthly' | null;
+  scheduledContributionAmountSats: number | null; scheduledContributionDay: number | null;
+  contributionRemindersEnabled: boolean; nextContributionDate: string | null;
 }
 
 export interface CreateVaultInput {
   name: string; vaultType: 'stack' | 'hodl'; emoji?: string; accent?: string;
   goalSats: number; goalFiat?: number; currency?: string; lockMonths?: number;
+  goalDescription?: string; contributionFrequency?: 'daily' | 'weekly' | 'monthly';
+  scheduledContributionAmountSats?: number; scheduledContributionDay?: number;
+  contributionRemindersEnabled?: boolean;
+}
+
+export interface StackPlanInput {
+  name: string;
+  goalSats: number;
+  goalDescription: string;
+  contributionFrequency: 'daily' | 'weekly' | 'monthly';
+  scheduledContributionAmountSats: number;
+  scheduledContributionDay: number | null;
+  contributionRemindersEnabled: boolean;
+}
+
+export interface ScheduledContribution {
+  id: string; vault_id: string; scheduled_date: string;
+  planned_amount_sats: number; actual_amount_sats: number | null;
+  status: 'pending' | 'completed' | 'skipped' | 'failed';
+  created_at: string; updated_at: string;
 }
 
 export interface LightningInvoice {
@@ -166,6 +195,9 @@ export interface Transaction {
 
 export interface Notif {
   id: string; kind: string; title: string; body: string; unread: boolean; when: string;
+  data?: { type?: string; scheduledContributionId?: string; vaultId?: string; amountSats?: number };
+  contributionStatus?: 'pending' | 'completed' | 'skipped' | 'failed' | null;
+  contributionActionable?: boolean;
 }
 
 export interface SecurityStatus {

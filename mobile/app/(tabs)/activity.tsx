@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/lib/api';
@@ -27,6 +28,14 @@ export default function ActivityScreen() {
   const markReadMutation = useMutation({
     mutationFn: api.markNotificationsRead,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['/notifications'] }),
+  });
+
+  const skipContributionMutation = useMutation({
+    mutationFn: api.skipStackContribution,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/notifications'] });
+      qc.invalidateQueries({ queryKey: ['/stack-contributions'] });
+    },
   });
 
   const unreadCount = notifications?.filter(n => n.unread).length ?? 0;
@@ -125,6 +134,49 @@ export default function ActivityScreen() {
                       </View>
                       {n.unread && <View style={styles.unreadDot} />}
                     </View>
+                    {n.kind === 'stack_reminder' && n.data?.scheduledContributionId && (
+                      n.contributionActionable ? (
+                        <View style={styles.reminderActions}>
+                          <TouchableOpacity
+                            style={styles.reminderPrimary}
+                            onPress={() => router.push({
+                              pathname: '/deposit',
+                              params: {
+                                vaultId: n.data?.vaultId,
+                                amountSats: String(n.data?.amountSats ?? ''),
+                                scheduledContributionId: n.data?.scheduledContributionId,
+                              },
+                            })}
+                          >
+                            <Text style={styles.reminderPrimaryText}>Add planned amount</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.reminderSecondary}
+                            onPress={() => router.push({
+                              pathname: '/deposit',
+                              params: {
+                                vaultId: n.data?.vaultId,
+                                amountSats: '0',
+                                scheduledContributionId: n.data?.scheduledContributionId,
+                              },
+                            })}
+                          >
+                            <Text style={styles.reminderSecondaryText}>Custom Amount</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.reminderSecondary}
+                            disabled={skipContributionMutation.isPending}
+                            onPress={() => skipContributionMutation.mutate(n.data!.scheduledContributionId!)}
+                          >
+                            <Text style={styles.reminderSecondaryText}>Not Able Right Now</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ) : (
+                        <Text style={styles.reminderStatus}>
+                          {n.contributionStatus ? `Contribution ${n.contributionStatus}` : 'Reminder unavailable'}
+                        </Text>
+                      )
+                    )}
                     {i < notifications.length - 1 && <View style={styles.divider} />}
                   </View>
                 ))}
@@ -160,4 +212,10 @@ const styles = StyleSheet.create({
   notifBody: { color: Colors.mutedForeground, fontSize: 13, lineHeight: 18 },
   notifWhen: { color: Colors.mutedForeground, fontSize: 11, marginTop: 2 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.primary, marginTop: 4 },
+  reminderActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, marginLeft: 52 },
+  reminderPrimary: { backgroundColor: Colors.primary, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9 },
+  reminderPrimaryText: { color: Colors.primaryForeground, fontSize: 11, fontWeight: '700' },
+  reminderSecondary: { backgroundColor: Colors.cardElevated, borderWidth: 1, borderColor: Colors.border, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 9 },
+  reminderSecondaryText: { color: Colors.foreground, fontSize: 11, fontWeight: '600' },
+  reminderStatus: { color: Colors.mutedForeground, fontSize: 12, marginLeft: 52, marginBottom: 12 },
 });

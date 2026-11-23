@@ -21,6 +21,12 @@ export interface Vault {
   penaltyPct?: number;
   status?: string;
   createdAt?: string;
+  goalDescription?: string;
+  contributionFrequency?: "daily" | "weekly" | "monthly" | null;
+  scheduledContributionAmountSats?: number | null;
+  scheduledContributionDay?: number | null;
+  contributionRemindersEnabled?: boolean;
+  nextContributionDate?: string | null;
 }
 
 export interface Activity {
@@ -38,6 +44,14 @@ export interface Notif {
   body: string;
   when: string;
   unread?: boolean;
+  data?: {
+    type?: string;
+    scheduledContributionId?: string;
+    vaultId?: string;
+    amountSats?: number;
+  };
+  contributionStatus?: "pending" | "completed" | "skipped" | "failed" | null;
+  contributionActionable?: boolean;
 }
 
 export const totalBalanceSats = 4_812_000;

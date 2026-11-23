@@ -18,9 +18,10 @@ import { SettingsSheet } from "./sheets/SettingsSheet";
 import { SecuritySetupSheet } from "./sheets/SecuritySetupSheet";
 import { HelpSheet } from "./sheets/HelpSheet";
 import { EditProfileSheet } from "./sheets/EditProfileSheet";
+import { EditStackPlanSheet } from "./sheets/EditStackPlanSheet";
 import { AppLock } from "./AppLock";
 import { useAuth } from "@/lib/context/auth-context";
-import { useBtcPrice, useSecurityStatus } from "@/lib/hooks/useAppData";
+import { useBtcPrice, useSecurityStatus, useVaults } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
 
 const INACTIVITY_MS = 3 * 60 * 1000;
@@ -37,7 +38,9 @@ export type SheetKind =
   | "settings"
   | "security"
   | "help"
-  | "editProfile";
+  | "editProfile"
+  | "editStackPlan";
+
 
 export function AppShell() {
   const nav = useNavigate();
@@ -47,12 +50,15 @@ export function AppShell() {
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [activeVault, setActiveVault] = useState<Vault | null>(null);
   const [depositVault, setDepositVault] = useState<Vault | null>(null);
+  const [depositInitialAmountSats, setDepositInitialAmountSats] = useState<number | undefined>();
+  const [scheduledContributionId, setScheduledContributionId] = useState<string | undefined>();
   const [withdrawVault, setWithdrawVault] = useState<Vault | null>(null);
   const [securityStartAt, setSecurityStartAt] = useState<"pin" | "biometric">("pin");
   const [locked, setLocked] = useState(true);
 
   const { data: btcPrice } = useBtcPrice();
   const { data: security } = useSecurityStatus();
+  const { data: vaults = [] } = useVaults();
 
   const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -113,6 +119,16 @@ export function AppShell() {
 
   const openDeposit = (vault?: Vault) => {
     setDepositVault(vault ?? null);
+    setDepositInitialAmountSats(undefined);
+    setScheduledContributionId(undefined);
+    setSheet("deposit");
+  };
+  const openScheduledDeposit = (vaultId: string, amountSats: number, contributionId: string) => {
+    const vault = vaults.find((item) => item.id === vaultId);
+    if (!vault || vault.type !== "stack") return;
+    setDepositVault(vault);
+    setDepositInitialAmountSats(amountSats);
+    setScheduledContributionId(contributionId);
     setSheet("deposit");
   };
   const openWithdraw = (vault?: Vault) => {
@@ -191,12 +207,23 @@ export function AppShell() {
         </motion.div>
 
         {/* Sheets */}
-        <NotificationsSheet open={sheet === "notifications"} onClose={() => setSheet(null)} />
+        <NotificationsSheet
+          open={sheet === "notifications"}
+          onClose={() => setSheet(null)}
+          onAddStackContribution={openScheduledDeposit}
+        />
         <CreateVaultSheet open={sheet === "createVault"} onClose={() => setSheet(null)} onDeposit={(vault) => openDeposit(vault)} />
         <DepositSheet
           open={sheet === "deposit"}
-          onClose={() => { setSheet(null); setDepositVault(null); }}
+          onClose={() => {
+            setSheet(null);
+            setDepositVault(null);
+            setDepositInitialAmountSats(undefined);
+            setScheduledContributionId(undefined);
+          }}
           vaultContext={depositVault}
+          initialAmountSats={depositInitialAmountSats}
+          scheduledContributionId={scheduledContributionId}
         />
         <WithdrawSheet
           open={sheet === "withdraw"}
@@ -209,6 +236,13 @@ export function AppShell() {
           onClose={() => setSheet(null)}
           onDeposit={() => { setSheet(null); setTimeout(() => openDeposit(activeVault!), 120); }}
           onWithdraw={() => { setSheet(null); setTimeout(() => openWithdraw(activeVault!), 120); }}
+          onEditStack={() => setSheet("editStackPlan")}
+        />
+        <EditStackPlanSheet
+          open={sheet === "editStackPlan"}
+          vault={activeVault}
+          onClose={() => setSheet("vaultDetail")}
+          onSaved={(updated) => setActiveVault(updated)}
         />
         <SettingsSheet
           open={sheet === "settings"}

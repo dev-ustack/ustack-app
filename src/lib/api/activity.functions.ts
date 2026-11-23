@@ -34,9 +34,18 @@ export const getNotifications = createServerFn({ method: "POST" })
 
     const rows = await query<{
       id: string; kind: string; title: string; body: string; unread: boolean; created_at: string;
+      data: Record<string, unknown>; contribution_status: "pending" | "completed" | "skipped" | "failed" | null;
+      contribution_actionable: boolean | null;
     }>(
-      `SELECT id, kind, title, body, unread, created_at FROM notifications
-       WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
+      `SELECT n.id,n.kind,n.title,n.body,n.unread,n.created_at,n.data,
+              sc.status AS contribution_status,
+              (sc.status='pending' AND NOT EXISTS (
+                SELECT 1 FROM transactions t WHERE t.scheduled_contribution_id=sc.id
+              )) AS contribution_actionable
+       FROM notifications n
+       LEFT JOIN scheduled_contributions sc
+         ON sc.id::text=n.data->>'scheduledContributionId'
+       WHERE n.user_id=$1 ORDER BY n.created_at DESC LIMIT 50`,
       [payload.sub]
     );
 
@@ -47,6 +56,9 @@ export const getNotifications = createServerFn({ method: "POST" })
       body: r.body,
       when: timeAgo(new Date(r.created_at)),
       unread: r.unread,
+      data: r.data,
+      contributionStatus: r.contribution_status,
+      contributionActionable: Boolean(r.contribution_actionable),
     }));
   });
 

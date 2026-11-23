@@ -1,6 +1,7 @@
 import { query, queryOne, execute, withTransaction } from "../db/index.server";
 import { getLipilaStatus } from "./lipila.server";
 import { transferReserveToMain } from "./reserve.server";
+import { markScheduledContributionFailed } from "./stack-contributions.server";
 
 const RECONCILIATION_INTERVAL_MS = Number(
   process.env.MOMO_RECONCILIATION_INTERVAL_MS ?? "60000",
@@ -21,6 +22,7 @@ export interface MobileMoneyDepositRow {
   status: DepositStatus;
   vault_id: string | null;
   metadata: unknown;
+  scheduled_contribution_id: string | null;
 }
 
 interface SettlementResult {
@@ -158,6 +160,14 @@ export async function settleMobileMoneyDeposit(
           ],
         );
       }
+      if (tx.scheduled_contribution_id) {
+        await db.execute(
+          `UPDATE scheduled_contributions
+           SET status='completed',actual_amount_sats=$1,updated_at=NOW()
+           WHERE id=$2 AND status='pending'`,
+          [amountSats, tx.scheduled_contribution_id],
+        );
+      }
     });
 
     console.log(
@@ -177,7 +187,7 @@ export async function settleMobileMoneyDeposit(
 
 async function reconcileBatch(): Promise<void> {
   const deposits = await query<MobileMoneyDepositRow>(
-    `SELECT id, user_id, amount_sats, status, vault_id, metadata
+    `SELECT id, user_id, amount_sats, status, vault_id, metadata, scheduled_contribution_id
      FROM transactions
      WHERE type='deposit'
        AND method='mobile_money'
@@ -237,6 +247,7 @@ async function reconcileBatch(): Promise<void> {
           [tx.id],
         );
         if (failed) {
+          await markScheduledContributionFailed(tx.scheduled_contribution_id);
           await execute(
             `INSERT INTO notifications(user_id,kind,title,body)
              VALUES($1,'failed',$2,$3)`,

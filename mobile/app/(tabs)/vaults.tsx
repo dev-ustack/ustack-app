@@ -17,6 +17,7 @@ const VAULT_ACCENTS = [
   { key: 'rose', label: 'Rose' },
   { key: 'blue', label: 'Blue' },
 ] as const;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export default function VaultsScreen() {
   const insets = useSafeAreaInsets();
@@ -33,6 +34,11 @@ export default function VaultsScreen() {
   const [accent, setAccent] = useState<string>('btc');
   const [vaultType, setVaultType] = useState<'stack' | 'hodl'>('stack');
   const [goalSats, setGoalSats] = useState('');
+  const [goalDescription, setGoalDescription] = useState('');
+  const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [scheduledAmount, setScheduledAmount] = useState('10000');
+  const [scheduledDay, setScheduledDay] = useState(1);
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [lockMonths, setLockMonths] = useState(6);
   const [error, setError] = useState('');
 
@@ -42,6 +48,13 @@ export default function VaultsScreen() {
       goalSats: parseInt(goalSats.replace(/,/g, '')) || 0,
       lockMonths: vaultType === 'hodl' ? lockMonths : 0,
       currency: 'ZMW',
+      ...(vaultType === 'stack' ? {
+        goalDescription,
+        contributionFrequency: frequency,
+        scheduledContributionAmountSats: parseInt(scheduledAmount.replace(/\D/g, '')) || 0,
+        scheduledContributionDay: frequency === 'daily' ? undefined : scheduledDay,
+        contributionRemindersEnabled: remindersEnabled,
+      } : {}),
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['/vaults'] });
@@ -54,11 +67,17 @@ export default function VaultsScreen() {
   function resetForm() {
     setName(''); setEmoji('💰'); setAccent('btc');
     setVaultType('stack'); setGoalSats(''); setLockMonths(6); setError('');
+    setGoalDescription(''); setFrequency('weekly'); setScheduledAmount('10000');
+    setScheduledDay(1); setRemindersEnabled(true);
   }
 
   function handleCreate() {
     if (!name.trim()) { setError('Give your vault a name.'); return; }
     if (!goalSats || parseInt(goalSats.replace(/,/g, '')) < 1) { setError('Set a savings goal (in sats).'); return; }
+    if (vaultType === 'stack' && (!scheduledAmount || parseInt(scheduledAmount, 10) < 1)) {
+      setError('Set a positive planned contribution amount.');
+      return;
+    }
     setError('');
     createMutation.mutate();
   }
@@ -179,6 +198,84 @@ export default function VaultsScreen() {
                 keyboardType="number-pad"
               />
 
+              {vaultType === 'stack' && (
+                <>
+                  <Text style={styles.fieldLabel}>Goal purpose (optional)</Text>
+                  <TextInput
+                    style={[styles.input, styles.multilineInput]}
+                    placeholder="What are you saving for?"
+                    placeholderTextColor={Colors.mutedForeground}
+                    value={goalDescription}
+                    onChangeText={setGoalDescription}
+                    maxLength={240}
+                    multiline
+                  />
+                  <Text style={styles.fieldLabel}>Contribution frequency</Text>
+                  <View style={styles.frequencyRow}>
+                    {(['daily', 'weekly', 'monthly'] as const).map(value => (
+                      <TouchableOpacity
+                        key={value}
+                        style={[styles.frequencyBtn, frequency === value && styles.frequencyBtnActive]}
+                        onPress={() => { setFrequency(value); if (value !== 'daily') setScheduledDay(1); }}
+                      >
+                        <Text style={[styles.frequencyText, frequency === value && styles.frequencyTextActive]}>
+                          {value[0].toUpperCase() + value.slice(1)}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {frequency !== 'daily' && (
+                    <>
+                      <Text style={styles.fieldLabel}>{frequency === 'weekly' ? 'Day of the week' : 'Day of the month'}</Text>
+                      {frequency === 'weekly' ? (
+                        <View style={styles.weekdayRow}>
+                          {WEEKDAYS.map((day, index) => (
+                            <TouchableOpacity
+                              key={day}
+                              onPress={() => setScheduledDay(index)}
+                              style={[styles.weekdayBtn, scheduledDay === index && styles.weekdayBtnActive]}
+                            >
+                              <Text style={[styles.weekdayText, scheduledDay === index && styles.frequencyTextActive]}>{day}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      ) : (
+                        <TextInput
+                          style={styles.input}
+                          value={String(scheduledDay)}
+                          onChangeText={value => setScheduledDay(Math.min(31, Math.max(1, parseInt(value, 10) || 1)))}
+                          keyboardType="number-pad"
+                          maxLength={2}
+                        />
+                      )}
+                    </>
+                  )}
+                  <Text style={styles.fieldLabel}>Planned contribution (sats)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={scheduledAmount}
+                    onChangeText={value => setScheduledAmount(value.replace(/\D/g, ''))}
+                    keyboardType="number-pad"
+                    placeholder="10000"
+                    placeholderTextColor={Colors.mutedForeground}
+                  />
+                  <TouchableOpacity
+                    style={styles.reminderToggle}
+                    onPress={() => setRemindersEnabled(enabled => !enabled)}
+                  >
+                    <Ionicons
+                      name={remindersEnabled ? 'checkbox' : 'square-outline'}
+                      size={21}
+                      color={remindersEnabled ? Colors.primary : Colors.mutedForeground}
+                    />
+                    <Text style={styles.reminderToggleText}>Enable scheduled reminders</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.planNote}>
+                    Reminders only. UStack never pulls funds automatically. Skipping or ignoring a reminder has no effect, and you can contribute any time.
+                  </Text>
+                </>
+              )}
+
               {vaultType === 'hodl' && (
                 <>
                   <Text style={styles.fieldLabel}>Commitment period</Text>
@@ -254,6 +351,19 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.border,
     color: Colors.foreground, fontSize: 16, paddingHorizontal: 14, paddingVertical: 14,
   },
+  multilineInput: { minHeight: 76, textAlignVertical: 'top' },
+  frequencyRow: { flexDirection: 'row', gap: 8 },
+  frequencyBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
+  frequencyBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  frequencyText: { color: Colors.mutedForeground, fontSize: 13, fontWeight: '600' },
+  frequencyTextActive: { color: Colors.primaryForeground, fontSize: 12, fontWeight: '700' },
+  weekdayRow: { flexDirection: 'row', gap: 5 },
+  weekdayBtn: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
+  weekdayBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  weekdayText: { color: Colors.mutedForeground, fontSize: 10, fontWeight: '700' },
+  reminderToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
+  reminderToggleText: { color: Colors.foreground, fontSize: 14, fontWeight: '600' },
+  planNote: { color: Colors.mutedForeground, fontSize: 12, lineHeight: 17, marginTop: 10 },
   durationGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   durationBtn: { width: '31%', minHeight: 42, backgroundColor: Colors.card, borderRadius: 10, borderWidth: 1, borderColor: Colors.border, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   durationBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },

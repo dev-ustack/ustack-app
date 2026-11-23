@@ -3,6 +3,9 @@ import { execute, queryOne, withTransaction } from "../db/index.server";
 import { creditWallet, creditVault } from "./wallet.functions";
 import { getServerConfig } from "../config.server";
 import { transferReserveToMain } from "./reserve.server";
+import {
+  markScheduledContributionCompleted,
+} from "./stack-contributions.server";
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -74,8 +77,11 @@ export async function handleBlinkWebhook(request: Request): Promise<Response> {
     return json({ ok: true, note: "already processed" });
   }
 
-  const tx = await queryOne<{ id: string; user_id: string; amount_sats: string; vault_id: string | null }>(
-    `SELECT id, user_id, amount_sats, vault_id FROM transactions
+  const tx = await queryOne<{
+    id: string; user_id: string; amount_sats: string; vault_id: string | null;
+    scheduled_contribution_id: string | null;
+  }>(
+    `SELECT id, user_id, amount_sats, vault_id, scheduled_contribution_id FROM transactions
      WHERE lightning_payment_hash=$1 AND type='deposit' AND status='pending' LIMIT 1`,
     [paymentHash]
   );
@@ -108,6 +114,7 @@ export async function handleBlinkWebhook(request: Request): Promise<Response> {
        `Your deposit of ${amountSats.toLocaleString()} sats has arrived.`]
     );
   }
+  await markScheduledContributionCompleted(tx.scheduled_contribution_id, amountSats);
 
   console.log(`[blink-webhook] Confirmed ${amountSats} sats for user ${tx.user_id}${tx.vault_id ? ` → vault ${tx.vault_id}` : ""}`);
   return json({ ok: true });
@@ -159,11 +166,14 @@ export async function handleLipilaWebhook(request: Request): Promise<Response> {
   // Atomic claim: transition status='pending' → 'processing' in one UPDATE to prevent
   // duplicate-webhook race conditions. Only the row that wins the UPDATE proceeds.
   const canonicalExternalId = externalId ?? lipilaTransactionId ?? "";
-  const tx = await queryOne<{ id: string; user_id: string; amount_sats: string; type: string; vault_id: string | null }>(
+  const tx = await queryOne<{
+    id: string; user_id: string; amount_sats: string; type: string; vault_id: string | null;
+    scheduled_contribution_id: string | null;
+  }>(
     `UPDATE transactions SET status='processing', updated_at=NOW()
      WHERE (external_id=$1 OR metadata->>'lipilaTransactionId'=$2 OR metadata->>'externalId'=$1)
        AND status='pending'
-     RETURNING id, user_id, amount_sats, type, vault_id`,
+      RETURNING id, user_id, amount_sats, type, vault_id, scheduled_contribution_id`,
     [canonicalExternalId, lipilaTransactionId ?? ""]
   );
 
@@ -261,6 +271,14 @@ export async function handleLipilaWebhook(request: Request): Promise<Response> {
                `Your MoMo deposit of ${amountSats.toLocaleString()} sats has been confirmed.`]
             );
           }
+          if (tx.scheduled_contribution_id) {
+            await db.execute(
+              `UPDATE scheduled_contributions
+               SET status='completed',actual_amount_sats=$1,updated_at=NOW()
+               WHERE id=$2 AND status='pending'`,
+              [amountSats, tx.scheduled_contribution_id],
+            );
+          }
         });
       } else if (tx.type === "send") {
         // MoMo withdrawal confirmed by Lipila — atomic confirm + activity log
@@ -313,6 +331,14 @@ export async function handleLipilaWebhook(request: Request): Promise<Response> {
             `UPDATE transactions SET status='failed', external_id=$1, updated_at=NOW() WHERE id=$2`,
             [canonicalExternalId, tx.id]
           );
+          if (tx.scheduled_contribution_id) {
+            await db.execute(
+              `UPDATE scheduled_contributions
+               SET status='failed',updated_at=NOW()
+               WHERE id=$1 AND status='pending'`,
+              [tx.scheduled_contribution_id],
+            );
+          }
           await db.execute(
             `UPDATE wallets SET available_sats=available_sats+$1, updated_at=NOW() WHERE user_id=$2`,
             [amountSats, tx.user_id]

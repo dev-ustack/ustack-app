@@ -13,6 +13,17 @@ import { settleMobileMoneyDeposit } from "./mobile-money-reconciliation.server";
 import { hashPin, verifyPinHash, signTxAuthToken } from "../security.server";
 import { HODL_COMMITMENT_MONTHS, addHodlCommitmentMonths } from "../hodl-penalty";
 import { withdrawFromVaultAtomic } from "./vault-withdrawal.server";
+import {
+  getScheduledContributions,
+  markScheduledContributionCompleted,
+  markScheduledContributionFailed,
+  skipScheduledContribution,
+  validateScheduledContribution,
+} from "./stack-contributions.server";
+import {
+  getNextStackContributionDate,
+  type StackContributionFrequency,
+} from "../stack-schedule";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -82,8 +93,48 @@ function normalizeVault(v: Record<string, unknown>) {
     locked: !!v.locked_until && new Date(v.locked_until as string) > new Date(),
      lockedUntil: v.locked_until, commitmentMonths: v.commitment_months == null ? null : Number(v.commitment_months),
      penaltyPct: v.withdrawal_penalty_pct,
+      goalDescription: String(v.goal_description ?? ''),
+      contributionFrequency: (v.contribution_frequency ?? null) as StackContributionFrequency | null,
+      scheduledContributionAmountSats: v.scheduled_contribution_amount_sats == null
+        ? null
+        : Number(v.scheduled_contribution_amount_sats),
+      scheduledContributionDay: v.scheduled_contribution_day == null
+        ? null
+        : Number(v.scheduled_contribution_day),
+      contributionRemindersEnabled: Boolean(v.contribution_reminders_enabled),
+      nextContributionDate: v.contribution_frequency
+        ? getNextStackContributionDate(
+            new Date(),
+            v.contribution_frequency as StackContributionFrequency,
+            v.scheduled_contribution_day == null ? null : Number(v.scheduled_contribution_day),
+          )
+        : null,
     status: v.status, createdAt: v.created_at,
   };
+}
+
+function validateMobileStackSchedule(
+  vaultType: string,
+  frequency?: StackContributionFrequency,
+  amountSats?: number,
+  scheduledDay?: number,
+  remindersEnabled?: boolean,
+) {
+  if (vaultType !== "stack") return;
+  const hasSchedule = frequency != null || amountSats != null || scheduledDay != null || remindersEnabled === true;
+  if (!hasSchedule) return;
+  if (!frequency || !Number.isInteger(amountSats) || Number(amountSats) <= 0) {
+    throw new Error("Choose a contribution frequency and positive whole-sat amount");
+  }
+  if (frequency === "weekly" && (scheduledDay == null || scheduledDay < 0 || scheduledDay > 6)) {
+    throw new Error("Choose a valid weekday for weekly contributions");
+  }
+  if (frequency === "monthly" && (scheduledDay == null || scheduledDay < 1 || scheduledDay > 31)) {
+    throw new Error("Choose a day from 1 to 31 for monthly contributions");
+  }
+  if (frequency === "daily" && scheduledDay != null) {
+    throw new Error("Daily contributions do not use a scheduled day");
+  }
 }
 
 // ── main handler ──────────────────────────────────────────────────────────────
@@ -258,11 +309,31 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
       const body = await bodyJson(request);
-      const { name, vaultType, emoji = "💰", accent = "btc", goalSats, goalFiat, currency = "ZMW", lockMonths = 0 } = body as {
+      const {
+        name, vaultType, emoji = "💰", accent = "btc", goalSats, goalFiat,
+        currency = "ZMW", lockMonths = 0, goalDescription = "",
+        contributionFrequency, scheduledContributionAmountSats,
+        scheduledContributionDay, contributionRemindersEnabled = false,
+      } = body as {
         name: string; vaultType: string; emoji?: string; accent?: string;
         goalSats: number; goalFiat?: number; currency?: string; lockMonths?: number;
+        goalDescription?: string; contributionFrequency?: StackContributionFrequency;
+        scheduledContributionAmountSats?: number; scheduledContributionDay?: number;
+        contributionRemindersEnabled?: boolean;
       };
       if (!name || !vaultType || !goalSats) return err("name, vaultType, goalSats required");
+      if (vaultType !== "stack" && vaultType !== "hodl") return err("Invalid vaultType");
+      try {
+        validateMobileStackSchedule(
+          vaultType,
+          contributionFrequency,
+          scheduledContributionAmountSats,
+          scheduledContributionDay,
+          contributionRemindersEnabled,
+        );
+      } catch (e: unknown) {
+        return err(e instanceof Error ? e.message : "Invalid Stack contribution plan");
+      }
 
       if (vaultType === "hodl" && !HODL_COMMITMENT_MONTHS.includes(Number(lockMonths) as 3 | 6 | 12 | 18 | 24)) {
         return err("HODL commitment must be 3, 6, 12, 18, or 24 months");
@@ -273,9 +344,23 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
         : null;
       const commitmentMonths = vaultType === "hodl" ? Number(lockMonths) : null;
       const vault = await queryOne(
-        `INSERT INTO vaults(user_id,name,vault_type,emoji,accent,goal_sats,goal_fiat,currency,locked_until,commitment_months,withdrawal_penalty_pct)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-        [payload.sub, name, vaultType, emoji, accent, goalSats, goalFiat ?? null, currency, lockedUntil, commitmentMonths, vaultType === "stack" ? 45 : 0]
+        `INSERT INTO vaults(
+           user_id,name,vault_type,emoji,accent,goal_sats,goal_fiat,currency,
+           locked_until,commitment_months,withdrawal_penalty_pct,goal_description,
+           contribution_frequency,scheduled_contribution_amount_sats,
+           scheduled_contribution_day,contribution_reminders_enabled
+         )
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         RETURNING *`,
+        [
+          payload.sub, name, vaultType, emoji, accent, goalSats, goalFiat ?? null,
+          currency, lockedUntil, commitmentMonths, vaultType === "stack" ? 45 : 0,
+          vaultType === "stack" ? goalDescription.trim() : "",
+          vaultType === "stack" ? contributionFrequency ?? null : null,
+          vaultType === "stack" ? scheduledContributionAmountSats ?? null : null,
+          vaultType === "stack" ? scheduledContributionDay ?? null : null,
+          vaultType === "stack" ? contributionRemindersEnabled : false,
+        ]
       );
       await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_created',$2,$3)`,
         [payload.sub, `Created "${name}" vault`, `${vaultType} Vault`]);
@@ -291,17 +376,92 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       return json(normalizeVault(vault as Record<string, unknown>));
     }
 
+    if (vaultSingle && method === "PUT") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const body = await bodyJson(request) as {
+        name?: string; goalSats?: number; goalDescription?: string;
+        contributionFrequency?: StackContributionFrequency;
+        scheduledContributionAmountSats?: number;
+        scheduledContributionDay?: number | null;
+        contributionRemindersEnabled?: boolean;
+      };
+      try {
+        validateMobileStackSchedule(
+          "stack",
+          body.contributionFrequency,
+          body.scheduledContributionAmountSats,
+          body.scheduledContributionDay ?? undefined,
+          body.contributionRemindersEnabled,
+        );
+      } catch (e: unknown) {
+        return err(e instanceof Error ? e.message : "Invalid Stack contribution plan");
+      }
+      if (!body.name?.trim() || !Number.isInteger(body.goalSats) || Number(body.goalSats) <= 0
+        || typeof body.goalDescription !== "string" || typeof body.contributionRemindersEnabled !== "boolean"
+        || !body.contributionFrequency || !Number.isInteger(body.scheduledContributionAmountSats)
+        || Number(body.scheduledContributionAmountSats) <= 0) {
+        return err("name, goal, purpose, contribution plan, and reminder setting are required");
+      }
+      const updated = await queryOne(
+        `UPDATE vaults
+         SET name=$1,goal_sats=$2,goal_description=$3,contribution_frequency=$4,
+             scheduled_contribution_amount_sats=$5,scheduled_contribution_day=$6,
+             contribution_reminders_enabled=$7,updated_at=NOW()
+         WHERE id=$8 AND user_id=$9 AND vault_type='stack' AND status='active'
+         RETURNING *`,
+        [
+          body.name.trim(), body.goalSats, body.goalDescription.trim(),
+          body.contributionFrequency, body.scheduledContributionAmountSats,
+          body.scheduledContributionDay ?? null, body.contributionRemindersEnabled,
+          vaultSingle[1], payload.sub,
+        ],
+      );
+      if (!updated) return err("Stack Vault not found", 404);
+      return json(normalizeVault(updated as Record<string, unknown>));
+    }
+
+    if (path === "/stack-contributions" && method === "GET") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const vaultId = new URL(request.url).searchParams.get("vaultId");
+      if (!vaultId) return err("vaultId required");
+      return json(await getScheduledContributions(payload.sub, vaultId));
+    }
+
+    const stackContributionSkip = path.match(/^\/stack-contributions\/([^/]+)\/skip$/);
+    if (stackContributionSkip && method === "POST") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      try {
+        await skipScheduledContribution(stackContributionSkip[1], payload.sub);
+        return json({ ok: true, status: "skipped" });
+      } catch (e: unknown) {
+        return err(e instanceof Error ? e.message : "Unable to skip contribution");
+      }
+    }
+
     const vaultDeposit = path.match(/^\/vaults\/([^/]+)\/deposit$/);
     if (vaultDeposit && method === "POST") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const { amountSats } = await bodyJson(request) as { amountSats: number };
+      const { amountSats, scheduledContributionId } = await bodyJson(request) as {
+        amountSats: number; scheduledContributionId?: string;
+      };
+      if (!Number.isInteger(amountSats) || amountSats <= 0) return err("amountSats must be a positive whole number");
       const vaultId = vaultDeposit[1];
 
       const vault = await queryOne<{ id: string; name: string }>(
         `SELECT id,name FROM vaults WHERE id=$1 AND user_id=$2 AND status='active'`, [vaultId, payload.sub]
       );
       if (!vault) return err("Vault not found", 404);
+      if (scheduledContributionId) {
+        try {
+          await validateScheduledContribution(scheduledContributionId, payload.sub, vaultId);
+        } catch (e: unknown) {
+          return err(e instanceof Error ? e.message : "Scheduled contribution is not available");
+        }
+      }
 
       const wallet = await queryOne<{ available_sats: number }>(
         `SELECT available_sats FROM wallets WHERE user_id=$1`, [payload.sub]
@@ -310,7 +470,16 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
 
       await execute(`UPDATE wallets SET available_sats=available_sats-$1,vault_sats=vault_sats+$1,updated_at=NOW() WHERE user_id=$2`, [amountSats, payload.sub]);
       await execute(`UPDATE vaults SET current_sats=current_sats+$1,last_deposit_at=NOW(),streak_days=CASE WHEN last_deposit_at > NOW()-INTERVAL '48 hours' THEN streak_days+1 ELSE 1 END,updated_at=NOW() WHERE id=$2`, [amountSats, vaultId]);
-      await execute(`INSERT INTO transactions(user_id,vault_id,type,amount_sats,status,method) VALUES($1,$2,'vault_deposit',$3,'confirmed','internal')`, [payload.sub, vaultId, amountSats]);
+      await execute(
+        `INSERT INTO transactions(
+           user_id,vault_id,type,amount_sats,status,method,scheduled_contribution_id
+         )
+         VALUES($1,$2,'vault_deposit',$3,'confirmed','internal',$4)`,
+        [payload.sub, vaultId, amountSats, scheduledContributionId ?? null],
+      );
+      if (scheduledContributionId) {
+        await markScheduledContributionCompleted(scheduledContributionId, amountSats);
+      }
       await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_deposit',$2,$3)`, [payload.sub, `Added ${amountSats} sats to ${vault.name}`, vault.name]);
 
       const updated = await queryOne<{ current_sats: number }>(`SELECT current_sats FROM vaults WHERE id=$1`, [vaultId]);
@@ -341,9 +510,11 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
     if (path === "/lightning/invoice" && method === "POST") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const { amountSats, memo, vaultId } = await bodyJson(request) as { amountSats: number; memo?: string; vaultId?: string };
+      const { amountSats, memo, vaultId, scheduledContributionId } = await bodyJson(request) as {
+        amountSats: number; memo?: string; vaultId?: string; scheduledContributionId?: string;
+      };
       if (!amountSats || amountSats < 1) return err("amountSats required");
-      const invoice = await createLightningInvoice(payload.sub, amountSats, memo, vaultId);
+      const invoice = await createLightningInvoice(payload.sub, amountSats, memo, vaultId, scheduledContributionId);
       return json(invoice);
     }
 
@@ -353,8 +524,12 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       if (!payload) return err("Unauthorized", 401);
       const paymentHash = lnStatus[1];
 
-      const tx = await queryOne<{ id: string; status: string; amount_sats: number; vault_id: string | null; lightning_invoice: string }>(
-        `SELECT id,status,amount_sats,vault_id,lightning_invoice FROM transactions WHERE lightning_payment_hash=$1 AND user_id=$2`,
+      const tx = await queryOne<{
+        id: string; status: string; amount_sats: number; vault_id: string | null;
+        lightning_invoice: string; scheduled_contribution_id: string | null;
+      }>(
+        `SELECT id,status,amount_sats,vault_id,lightning_invoice,scheduled_contribution_id
+         FROM transactions WHERE lightning_payment_hash=$1 AND user_id=$2`,
         [paymentHash, payload.sub]
       );
       if (!tx) return err("Invoice not found", 404);
@@ -365,6 +540,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
           await execute(`UPDATE transactions SET status='confirmed',updated_at=NOW() WHERE id=$1`, [tx.id]);
           if (tx.vault_id) await creditVault(payload.sub, tx.vault_id, Number(tx.amount_sats));
           else await creditWallet(payload.sub, Number(tx.amount_sats));
+          await markScheduledContributionCompleted(tx.scheduled_contribution_id, Number(tx.amount_sats));
           await execute(`INSERT INTO notifications(user_id,kind,title,body) VALUES($1,'deposit','Lightning deposit confirmed',$2)`,
             [payload.sub, `Your deposit of ${tx.amount_sats} sats has arrived.`]);
           await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'deposit',$2,$3)`,
@@ -373,6 +549,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
         }
         if (blinkStatus === "EXPIRED") {
           await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [tx.id]);
+          await markScheduledContributionFailed(tx.scheduled_contribution_id);
           return json({ status: "failed", amountSats: Number(tx.amount_sats) });
         }
       }
@@ -384,10 +561,21 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
     if (path === "/mobile-money/deposit" && method === "POST") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const { phone, amountSats, provider, vaultId } = await bodyJson(request) as {
+      const { phone, amountSats, provider, vaultId, scheduledContributionId } = await bodyJson(request) as {
         phone: string; amountSats: number; provider: string; vaultId?: string;
+        scheduledContributionId?: string;
       };
-      if (!phone || !amountSats || !provider) return err("phone, amountSats, provider required");
+      if (!phone || !Number.isInteger(amountSats) || amountSats <= 0 || !provider) {
+        return err("phone, whole-sat amountSats, provider required");
+      }
+      if (scheduledContributionId) {
+        if (!vaultId) return err("Scheduled contribution requires a Stack Vault destination");
+        try {
+          await validateScheduledContribution(scheduledContributionId, payload.sub, vaultId);
+        } catch (e: unknown) {
+          return err(e instanceof Error ? e.message : "Scheduled contribution is not available");
+        }
+      }
 
       const priceRow = await queryOne<{ price_zmw: number }>(
         `SELECT price_zmw FROM btc_prices ORDER BY fetched_at DESC LIMIT 1`
@@ -399,10 +587,12 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       // vault_id must be a column (not only in metadata) — the Lipila webhook handler
       // reads it via RETURNING to decide whether to credit the vault or main wallet.
       const tx = await queryOne<{ id: string }>(
-        `INSERT INTO transactions(user_id,type,amount_sats,status,method,vault_id,metadata)
-         VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4) RETURNING id`,
+        `INSERT INTO transactions(
+           user_id,type,amount_sats,status,method,vault_id,metadata,scheduled_contribution_id
+         )
+         VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4,$5) RETURNING id`,
         [payload.sub, amountSats, vaultId ?? null,
-         JSON.stringify({ phone, provider, amountZmw, externalId })]
+         JSON.stringify({ phone, provider, amountZmw, externalId }), scheduledContributionId ?? null]
       );
 
       try {
@@ -423,6 +613,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
         });
       } catch (e: unknown) {
         await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [tx!.id]);
+        await markScheduledContributionFailed(scheduledContributionId ?? null);
         throw e;
       }
     }
@@ -438,8 +629,9 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       const tx = await queryOne<{
         id: string; user_id: string; status: "pending" | "processing" | "confirmed" | "failed";
         amount_sats: string; vault_id: string | null; metadata: unknown;
+        scheduled_contribution_id: string | null;
       }>(
-        `SELECT id, user_id, status, amount_sats, vault_id, metadata
+        `SELECT id, user_id, status, amount_sats, vault_id, metadata, scheduled_contribution_id
          FROM transactions WHERE id=$1 AND user_id=$2`,
         [txId, payload.sub]
       );
@@ -471,6 +663,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
              WHERE id=$1 AND status='pending'`,
             [txId],
           );
+          await markScheduledContributionFailed(tx.scheduled_contribution_id);
           return json({ status: "failed", amountSats: Number(tx.amount_sats) });
         }
 
@@ -518,10 +711,23 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
       const notifs = await query(
-        `SELECT id,kind,title,body,unread,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`,
+        `SELECT n.id,n.kind,n.title,n.body,n.unread,n.created_at,n.data,
+                sc.status AS contribution_status,
+                (sc.status='pending' AND NOT EXISTS (
+                  SELECT 1 FROM transactions t WHERE t.scheduled_contribution_id=sc.id
+                )) AS contribution_actionable
+         FROM notifications n
+         LEFT JOIN scheduled_contributions sc
+           ON sc.id::text=n.data->>'scheduledContributionId'
+         WHERE n.user_id=$1 ORDER BY n.created_at DESC LIMIT 50`,
         [payload.sub]
       );
-      return json(notifs.map(n => ({ id: n.id, kind: n.kind, title: n.title, body: n.body, unread: n.unread, when: timeAgo(new Date(n.created_at)) })));
+      return json(notifs.map(n => ({
+        id: n.id, kind: n.kind, title: n.title, body: n.body, unread: n.unread,
+        data: n.data, contributionStatus: n.contribution_status,
+        contributionActionable: Boolean(n.contribution_actionable),
+        when: timeAgo(new Date(n.created_at)),
+      })));
     }
 
     if (path === "/notifications/read" && method === "POST") {

@@ -5,6 +5,7 @@ import { Sheet } from "./Sheet";
 import { useCreateVault } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
 import { ACCENT_COLORS, VAULT_ACCENTS, VAULT_ICONS, VaultIcon } from "@/lib/vault-theme";
+import { formatStackFrequency, type StackContributionFrequency } from "@/lib/stack-schedule";
 
 const PRESET_LOCK_OPTIONS = [
   { months: 3,  label: "3 months",  days: 90  },
@@ -13,6 +14,7 @@ const PRESET_LOCK_OPTIONS = [
   { months: 18, label: "18 months", days: 548 },
   { months: 24, label: "2 years",   days: 730 },
 ];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; onClose: () => void; onDeposit: (vault: Vault) => void }) {
   const [step, setStep] = useState(0);
@@ -21,6 +23,11 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
   const [icon, setIcon] = useState("Target");
   const [accent, setAccent] = useState<"btc" | "purple" | "teal" | "blue" | "rose" | "gold">("btc");
   const [goal, setGoal] = useState(1_000_000);
+  const [goalDescription, setGoalDescription] = useState("");
+  const [frequency, setFrequency] = useState<StackContributionFrequency>("weekly");
+  const [scheduledAmount, setScheduledAmount] = useState(10_000);
+  const [scheduledDay, setScheduledDay] = useState(1);
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
   const [lockMonths, setLockMonths] = useState(6);
   const [error, setError] = useState("");
 
@@ -31,6 +38,8 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
 
   const close = () => {
     setStep(0); setName(""); setGoal(1_000_000); setLockMonths(6);
+    setGoalDescription(""); setFrequency("weekly"); setScheduledAmount(10_000);
+    setScheduledDay(1); setRemindersEnabled(true);
     setIcon("Target"); setAccent("btc"); setError("");
     onClose();
   };
@@ -52,6 +61,11 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
         goalSats: goal,
         currency: "ZMW",
         lockMonths: type === "hodl" ? effectiveLockMonths : 0,
+        goalDescription: type === "stack" ? goalDescription.trim() : undefined,
+        contributionFrequency: type === "stack" ? frequency : undefined,
+        scheduledContributionAmountSats: type === "stack" ? scheduledAmount : undefined,
+        scheduledContributionDay: type === "stack" && frequency !== "daily" ? scheduledDay : undefined,
+        contributionRemindersEnabled: type === "stack" ? remindersEnabled : undefined,
       });
       close();
       setTimeout(() => onDeposit(newVault), 400);
@@ -83,7 +97,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
               <div className="text-sm text-muted-foreground mt-1 mb-5">Pick how you want to save.</div>
               <div className="flex flex-col gap-3">
                 <TypeCard active={type === "hodl"} onClick={() => setType("hodl")} icon={Lock} iconColor={ACCENT_COLORS.rose} title="Hodl Vault" sub="Lock sats for a set time period, e.g. 6 months. Funds are frozen until the lock expires." />
-                <TypeCard active={type === "stack"} onClick={() => setType("stack")} icon={TrendingUp} iconColor={ACCENT_COLORS.teal} title="Stack Vault" sub="Stack until you hit a target amount, e.g. 1,000,000 sats. Transfer anytime with a 45% early penalty." />
+                <TypeCard active={type === "stack"} onClick={() => setType("stack")} icon={TrendingUp} iconColor={ACCENT_COLORS.teal} title="Stack Vault" sub="Save toward a target with a flexible contribution plan and optional reminders." />
               </div>
             </div>
           )}
@@ -99,6 +113,18 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                 placeholder="e.g. School Fees"
                 className="mt-5 w-full bg-card border border-border rounded-2xl px-4 py-4 text-base focus:border-primary focus:outline-none transition"
               />
+              {type === "stack" && (
+                <>
+                  <div className="mt-4 text-xs uppercase tracking-widest text-muted-foreground mb-2">Goal purpose (optional)</div>
+                  <textarea
+                    value={goalDescription}
+                    onChange={(e) => setGoalDescription(e.target.value.slice(0, 240))}
+                    placeholder="What are you saving for?"
+                    rows={2}
+                    className="w-full bg-card border border-border rounded-2xl px-4 py-3 text-sm focus:border-primary focus:outline-none transition resize-none"
+                  />
+                </>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {["School Fees", "Future Business", "Emergency", "New Laptop"].map((s) => (
                   <button key={s} onClick={() => setName(s)} className="px-3 py-1.5 rounded-full glass text-xs">{s}</button>
@@ -185,12 +211,66 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
 
           {step === 3 && type === "stack" && (
             <div>
-              <div className="text-xl font-semibold">How it works</div>
-              <div className="text-sm text-muted-foreground mt-1 mb-5">Stack vault rules: simple and flexible.</div>
-              <div className="flex flex-col gap-3">
-                <RuleRow title="Stack to your target" body={`Keep depositing until you hit ${goal.toLocaleString()} sats.`} />
-                <RuleRow title="Early withdrawal" body="You can withdraw anytime, but a 45% penalty applies if you haven't reached your goal." />
-                <RuleRow title="Streak rewards" body="Stack consistently to build your streak and stay disciplined." />
+              <div className="text-xl font-semibold">Plan your Stack reminders</div>
+              <div className="text-sm text-muted-foreground mt-1 mb-5">Reminders help you plan. UStack never takes money automatically.</div>
+              <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Contribution frequency</div>
+              <div className="grid grid-cols-3 gap-2">
+                {(["daily", "weekly", "monthly"] as const).map((value) => (
+                  <button
+                    key={value}
+                    onClick={() => {
+                      setFrequency(value);
+                      if (value === "weekly") setScheduledDay(1);
+                      if (value === "monthly") setScheduledDay(1);
+                    }}
+                    className={`py-3 rounded-xl text-sm font-medium capitalize border ${frequency === value ? "bg-primary text-primary-foreground border-primary" : "glass border-white/8 text-muted-foreground"}`}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              {frequency !== "daily" && (
+                <div className="mt-4">
+                  <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
+                    {frequency === "weekly" ? "Day of the week" : "Day of the month"}
+                  </div>
+                  {frequency === "weekly" ? (
+                    <select
+                      value={scheduledDay}
+                      onChange={(e) => setScheduledDay(Number(e.target.value))}
+                      className="w-full bg-card border border-border rounded-xl px-3 py-3 text-sm"
+                    >
+                      {WEEKDAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={scheduledDay}
+                      onChange={(e) => setScheduledDay(Math.min(31, Math.max(1, Number(e.target.value) || 1)))}
+                      className="w-full bg-card border border-border rounded-xl px-4 py-3 text-sm"
+                    />
+                  )}
+                </div>
+              )}
+              <div className="mt-4">
+                <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">Planned contribution (sats)</div>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={scheduledAmount}
+                  onChange={(e) => setScheduledAmount(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full bg-card border border-border rounded-xl px-4 py-3 text-sm"
+                />
+              </div>
+              <label className="mt-4 rounded-xl glass px-4 py-3 flex items-center gap-3 text-sm cursor-pointer">
+                <input type="checkbox" checked={remindersEnabled} onChange={(e) => setRemindersEnabled(e.target.checked)} />
+                Remind me on my Stack day
+              </label>
+              <div className="mt-3 rounded-xl bg-white/5 px-4 py-3 text-xs text-muted-foreground leading-relaxed">
+                Skipping or ignoring a reminder never changes your balance, locks your Vault, or causes a penalty. You can add sats manually at any time.
               </div>
             </div>
           )}
@@ -213,7 +293,14 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                 <Summary k="Target" v={`${goal.toLocaleString()} sats`} />
                 {type === "hodl"
                   ? <Summary k="Lock duration" v={PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label ?? `${lockMonths}mo`} />
-                  : <Summary k="Transfers" v="Flexible (45% early penalty)" />
+                  : (
+                    <>
+                      <Summary k="Purpose" v={goalDescription.trim() || "Not specified"} />
+                      <Summary k="Contribution plan" v={formatStackFrequency(frequency, frequency === "daily" ? null : scheduledDay)} />
+                      <Summary k="Planned amount" v={`${scheduledAmount.toLocaleString()} sats`} />
+                      <Summary k="Reminders" v={remindersEnabled ? "On" : "Off"} />
+                    </>
+                  )
                 }
               </div>
               <div className="mt-4 rounded-xl bg-white/5 px-4 py-3 flex items-start gap-2">
@@ -221,7 +308,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {type === "hodl"
                     ? `Your sats will be committed for ${PRESET_LOCK_OPTIONS.find(o => o.months === lockMonths)?.label}. You can tap out early with a time-based penalty, which applies only to the amount tapped out.`
-                    : "You can withdraw at any time. The 45% penalty is there to keep you disciplined, not to punish you."}
+                      : "Your plan only sends reminders. Contributions move into this Vault only after you confirm a deposit."}
                 </p>
               </div>
               {error && <p className="mt-3 text-sm text-destructive">{error}</p>}

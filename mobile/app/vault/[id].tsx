@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,14 @@ export default function VaultDetailScreen() {
   const [withdrawSats, setWithdrawSats] = useState('');
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const [showEditPlan, setShowEditPlan] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editGoalSats, setEditGoalSats] = useState('');
+  const [editGoalDescription, setEditGoalDescription] = useState('');
+  const [editFrequency, setEditFrequency] = useState<'daily' | 'weekly' | 'monthly'>('weekly');
+  const [editScheduledAmount, setEditScheduledAmount] = useState('');
+  const [editScheduledDay, setEditScheduledDay] = useState(1);
+  const [editRemindersEnabled, setEditRemindersEnabled] = useState(true);
   const withdrawRequestId = useRef<string | null>(null);
 
   const { data: vault, isLoading } = useQuery({
@@ -35,6 +43,30 @@ export default function VaultDetailScreen() {
     queryFn: () => api.transactions(20),
     enabled: !!id,
     select: (txs) => txs.filter(t => t.vaultName === vault?.name),
+  });
+
+  const { data: contributionHistory = [] } = useQuery({
+    queryKey: ['/stack-contributions', id],
+    queryFn: () => api.stackContributionHistory(id!),
+    enabled: !!id && vault?.type === 'stack',
+  });
+
+  const updateStackMutation = useMutation({
+    mutationFn: () => api.updateStackVault(id!, {
+      name: editName.trim(),
+      goalSats: parseInt(editGoalSats.replace(/\D/g, ''), 10) || 0,
+      goalDescription: editGoalDescription.trim(),
+      contributionFrequency: editFrequency,
+      scheduledContributionAmountSats: parseInt(editScheduledAmount.replace(/\D/g, ''), 10) || 0,
+      scheduledContributionDay: editFrequency === 'daily' ? null : editScheduledDay,
+      contributionRemindersEnabled: editRemindersEnabled,
+    }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/vaults'] });
+      qc.invalidateQueries({ queryKey: ['/vaults', id] });
+      setShowEditPlan(false);
+    },
+    onError: (e: Error) => Alert.alert('Unable to update Stack', e.message),
   });
 
   const depositMutation = useMutation({
@@ -76,6 +108,7 @@ export default function VaultDetailScreen() {
 
   const accent = vaultAccentColor(vault.accent);
   const pct = vault.goalSats > 0 ? Math.min(vault.currentSats / vault.goalSats, 1) : 0;
+  const remainingSats = Math.max(0, vault.goalSats - vault.currentSats);
   const parsedWithdrawSats = parseInt(withdrawSats.replace(/\D/g, ''), 10) || 0;
   const hodlCalculation = vault.type === 'hodl' && parsedWithdrawSats > 0
     ? calculateHodlTapOut(parsedWithdrawSats, vault.createdAt, vault.lockedUntil)
@@ -90,6 +123,27 @@ export default function VaultDetailScreen() {
     if (!sats || sats < 1) { Alert.alert('Enter a valid amount'); return; }
     if (sats > (wallet?.availableSats ?? 0)) { Alert.alert('Insufficient balance', `Available: ${fmtSats(wallet?.availableSats ?? 0)}`); return; }
     depositMutation.mutate(sats);
+  }
+
+  function openEditPlan() {
+    setEditName(vault.name);
+    setEditGoalSats(String(vault.goalSats));
+    setEditGoalDescription(vault.goalDescription ?? '');
+    setEditFrequency(vault.contributionFrequency ?? 'weekly');
+    setEditScheduledAmount(String(vault.scheduledContributionAmountSats ?? 10000));
+    setEditScheduledDay(vault.scheduledContributionDay ?? 1);
+    setEditRemindersEnabled(vault.contributionRemindersEnabled);
+    setShowEditPlan(true);
+  }
+
+  function saveEditPlan() {
+    const target = parseInt(editGoalSats.replace(/\D/g, ''), 10) || 0;
+    const planned = parseInt(editScheduledAmount.replace(/\D/g, ''), 10) || 0;
+    if (!editName.trim() || target < 1 || planned < 1) {
+      Alert.alert('Check the plan', 'Enter a Stack name, a positive goal, and a positive planned contribution.');
+      return;
+    }
+    updateStackMutation.mutate();
   }
 
   function handleWithdraw() {
@@ -174,6 +228,39 @@ export default function VaultDetailScreen() {
               <Text style={styles.statLabel}>Days active</Text>
             </View>
           </View>
+
+          {vault.type === 'stack' && (
+            <View style={styles.planCard}>
+              <View style={styles.planHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.planTitle}>Stack contribution plan</Text>
+                  {!!vault.goalDescription && <Text style={styles.planDescription}>{vault.goalDescription}</Text>}
+                </View>
+                <TouchableOpacity style={styles.editPlanBtn} onPress={openEditPlan}>
+                  <Ionicons name="create-outline" size={16} color={Colors.primary} />
+                  <Text style={styles.editPlanText}>Edit</Text>
+                </TouchableOpacity>
+              </View>
+              <CalculationRow label="Goal amount" value={fmtSats(vault.goalSats)} />
+              <CalculationRow label="Completed" value={`${Math.round(pct * 100)}%`} />
+              <CalculationRow label="Remaining" value={fmtSats(remainingSats)} />
+              <CalculationRow
+                label="Contribution plan"
+                value={vault.contributionFrequency
+                  ? formatMobileStackFrequency(vault.contributionFrequency, vault.scheduledContributionDay)
+                  : 'Not set'}
+              />
+              <CalculationRow
+                label="Planned contribution"
+                value={vault.scheduledContributionAmountSats ? fmtSats(vault.scheduledContributionAmountSats) : 'Not set'}
+              />
+              <CalculationRow label="Next scheduled contribution" value={fmtDate(vault.nextContributionDate)} />
+              <CalculationRow label="Reminders" value={vault.contributionRemindersEnabled ? 'On' : 'Off'} />
+              <Text style={styles.planNote}>
+                Reminders never move money. You can contribute manually at any time; funds count after a deposit is confirmed.
+              </Text>
+            </View>
+          )}
 
           {/* Actions */}
           <View style={styles.actionRow}>
@@ -267,6 +354,39 @@ export default function VaultDetailScreen() {
           )}
 
           {/* Transaction history */}
+          {vault.type === 'stack' && (
+            <View style={{ marginBottom: 18 }}>
+              <Text style={styles.sectionTitle}>Scheduled contribution history</Text>
+              {contributionHistory.length === 0 ? (
+                <Text style={styles.emptyHistory}>No scheduled occurrences yet.</Text>
+              ) : (
+                <View style={styles.txList}>
+                  {contributionHistory.map((entry, index) => (
+                    <View key={entry.id}>
+                      <View style={styles.contributionRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.contributionDate}>{fmtDate(entry.scheduled_date)}</Text>
+                          <Text style={styles.contributionAmount}>
+                            {entry.status === 'completed' && entry.actual_amount_sats
+                              ? `${fmtSats(Number(entry.actual_amount_sats))} contributed`
+                              : `${fmtSats(Number(entry.planned_amount_sats))} planned`}
+                          </Text>
+                        </View>
+                        <Text style={[
+                          styles.contributionStatus,
+                          entry.status === 'completed' && styles.statusCompleted,
+                          entry.status === 'skipped' && styles.statusSkipped,
+                          entry.status === 'failed' && styles.statusFailed,
+                        ]}>{entry.status[0].toUpperCase() + entry.status.slice(1)}</Text>
+                      </View>
+                      {index < contributionHistory.length - 1 && <View style={styles.divider} />}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
           {transactions && transactions.length > 0 && (
             <View>
               <Text style={styles.sectionTitle}>Vault History</Text>
@@ -282,6 +402,63 @@ export default function VaultDetailScreen() {
           )}
         </View>
       </ScrollView>
+
+      {vault.type === 'stack' && (
+        <Modal visible={showEditPlan} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowEditPlan(false)}>
+          <View style={[styles.editModal, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.sectionTitle}>Edit Stack plan</Text>
+              <TouchableOpacity onPress={() => setShowEditPlan(false)}>
+                <Ionicons name="close" size={24} color={Colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.fieldLabel}>Vault name</Text>
+              <TextInput style={styles.panelInput} value={editName} onChangeText={setEditName} maxLength={50} />
+              <Text style={styles.fieldLabel}>Goal amount (sats)</Text>
+              <TextInput style={styles.panelInput} value={editGoalSats} onChangeText={value => setEditGoalSats(value.replace(/\D/g, ''))} keyboardType="number-pad" />
+              <Text style={styles.fieldLabel}>Goal purpose</Text>
+              <TextInput style={[styles.panelInput, styles.multilineInput]} value={editGoalDescription} onChangeText={setEditGoalDescription} maxLength={240} multiline placeholder="What are you saving for?" placeholderTextColor={Colors.mutedForeground} />
+              <Text style={styles.fieldLabel}>Contribution frequency</Text>
+              <View style={styles.frequencyRow}>
+                {(['daily', 'weekly', 'monthly'] as const).map(value => (
+                  <TouchableOpacity key={value} style={[styles.frequencyBtn, editFrequency === value && styles.frequencyBtnActive]} onPress={() => { setEditFrequency(value); if (value !== 'daily') setEditScheduledDay(1); }}>
+                    <Text style={[styles.frequencyText, editFrequency === value && styles.frequencyTextActive]}>{value}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {editFrequency !== 'daily' && (
+                <>
+                  <Text style={styles.fieldLabel}>{editFrequency === 'weekly' ? 'Day of the week' : 'Day of the month'}</Text>
+                  {editFrequency === 'weekly' ? (
+                    <View style={styles.weekdayRow}>
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, index) => (
+                        <TouchableOpacity key={day} style={[styles.weekdayBtn, editScheduledDay === index && styles.weekdayBtnActive]} onPress={() => setEditScheduledDay(index)}>
+                          <Text style={[styles.weekdayText, editScheduledDay === index && styles.frequencyTextActive]}>{day}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ) : (
+                    <TextInput style={styles.panelInput} value={String(editScheduledDay)} onChangeText={value => setEditScheduledDay(Math.min(31, Math.max(1, parseInt(value, 10) || 1)))} keyboardType="number-pad" />
+                  )}
+                </>
+              )}
+              <Text style={styles.fieldLabel}>Planned contribution (sats)</Text>
+              <TextInput style={styles.panelInput} value={editScheduledAmount} onChangeText={value => setEditScheduledAmount(value.replace(/\D/g, ''))} keyboardType="number-pad" />
+              <TouchableOpacity style={styles.reminderToggle} onPress={() => setEditRemindersEnabled(value => !value)}>
+                <Ionicons name={editRemindersEnabled ? 'checkbox' : 'square-outline'} size={21} color={editRemindersEnabled ? Colors.primary : Colors.mutedForeground} />
+                <Text style={styles.reminderToggleText}>Enable scheduled reminders</Text>
+              </TouchableOpacity>
+              <Text style={styles.planNote}>Reminders only. UStack never pulls funds automatically, and disabling reminders does not change your balance.</Text>
+            </ScrollView>
+            <TouchableOpacity style={[styles.panelBtn, { backgroundColor: Colors.primary, marginTop: 12 }, updateStackMutation.isPending && styles.btnDisabled]} onPress={saveEditPlan} disabled={updateStackMutation.isPending}>
+              {updateStackMutation.isPending
+                ? <ActivityIndicator color={Colors.primaryForeground} />
+                : <Text style={styles.panelBtnText}>Save Stack plan</Text>}
+            </TouchableOpacity>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -304,6 +481,18 @@ function CalculationRow({ label, value, warning, strong }: {
   );
 }
 
+function formatMobileStackFrequency(frequency: 'daily' | 'weekly' | 'monthly', day: number | null) {
+  if (frequency === 'daily') return 'Daily';
+  if (frequency === 'weekly') {
+    const weekday = day === null
+      ? 'day not set'
+      : new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' })
+          .format(new Date(Date.UTC(2024, 0, 7 + day)));
+    return `Weekly · ${weekday}`;
+  }
+  return `Monthly · day ${day ?? 'not set'}`;
+}
+
 const styles = StyleSheet.create({
   hero: { paddingHorizontal: 20, paddingBottom: 24 },
   backBtn: { padding: 4, alignSelf: 'flex-start', marginBottom: 16 },
@@ -323,6 +512,35 @@ const styles = StyleSheet.create({
   statCard: { flex: 1, backgroundColor: Colors.card, borderRadius: 12, borderWidth: 1, borderColor: Colors.border, padding: 12, alignItems: 'center', gap: 4 },
   statVal: { color: Colors.foreground, fontSize: 20, fontWeight: '800' },
   statLabel: { color: Colors.mutedForeground, fontSize: 11 },
+  planCard: { backgroundColor: Colors.card, borderRadius: Colors.radius, borderWidth: 1, borderColor: Colors.border, padding: 16, marginBottom: 16, gap: 10 },
+  planHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
+  planTitle: { color: Colors.foreground, fontSize: 15, fontWeight: '700' },
+  planDescription: { color: Colors.mutedForeground, fontSize: 13, marginTop: 5, lineHeight: 18 },
+  editPlanBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4 },
+  editPlanText: { color: Colors.primary, fontSize: 12, fontWeight: '700' },
+  planNote: { color: Colors.mutedForeground, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  emptyHistory: { color: Colors.mutedForeground, fontSize: 13, padding: 14, backgroundColor: Colors.card, borderRadius: 10 },
+  contributionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 12 },
+  contributionDate: { color: Colors.foreground, fontSize: 13, fontWeight: '600' },
+  contributionAmount: { color: Colors.mutedForeground, fontSize: 12, marginTop: 3 },
+  contributionStatus: { color: Colors.mutedForeground, fontSize: 12, fontWeight: '700', textTransform: 'capitalize' },
+  statusCompleted: { color: Colors.teal },
+  statusSkipped: { color: Colors.primary },
+  statusFailed: { color: Colors.destructive },
+  editModal: { flex: 1, backgroundColor: Colors.background, paddingHorizontal: 20 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10 },
+  fieldLabel: { color: Colors.mutedForeground, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8, marginTop: 16 },
+  frequencyRow: { flexDirection: 'row', gap: 8 },
+  frequencyBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
+  frequencyBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  frequencyText: { color: Colors.mutedForeground, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },
+  weekdayRow: { flexDirection: 'row', gap: 5 },
+  weekdayBtn: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
+  weekdayBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  weekdayText: { color: Colors.mutedForeground, fontSize: 10, fontWeight: '700' },
+  reminderToggle: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
+  reminderToggleText: { color: Colors.foreground, fontSize: 14, fontWeight: '600' },
+  multilineInput: { minHeight: 72, textAlignVertical: 'top' },
   actionRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
   actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderRadius: 12, paddingVertical: 12 },
   actionBtnText: { fontSize: 14, fontWeight: '700' },

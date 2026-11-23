@@ -7,6 +7,11 @@ import { creditWallet, creditVault } from "./wallet.functions";
 import { requestPayment, disburseFunds, getLipilaStatus } from "./lipila.server";
 import { getServerConfig } from "../config.server";
 import { prepareWithdrawal, buildWithdrawalMeta } from "./withdrawal.service";
+import {
+  markScheduledContributionCompleted,
+  markScheduledContributionFailed,
+  validateScheduledContribution,
+} from "./stack-contributions.server";
 
 async function satsToZmw(amountSats: number): Promise<number> {
   const row = await queryOne<{ price_zmw: string }>(
@@ -30,11 +35,12 @@ export const createInvoice = createServerFn({ method: "POST" })
     amountSats: z.number().int().positive(),
     memo: z.string().optional(),
     vaultId: z.string().optional(),
+    scheduledContributionId: z.string().uuid().optional(),
   }))
   .handler(async ({ data }) => {
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
-    return createLightningInvoice(payload.sub, data.amountSats, data.memo, data.vaultId);
+    return createLightningInvoice(payload.sub, data.amountSats, data.memo, data.vaultId, data.scheduledContributionId);
   });
 
 function isLightningAddress(s: string): boolean {
@@ -229,8 +235,11 @@ export const checkInvoiceStatus = createServerFn({ method: "POST" })
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
 
-    const tx = await queryOne<{ id: string; status: string; amount_sats: string; lightning_invoice: string; vault_id: string | null }>(
-      `SELECT id, status, amount_sats, lightning_invoice, vault_id FROM transactions
+    const tx = await queryOne<{
+      id: string; status: string; amount_sats: string; lightning_invoice: string;
+      vault_id: string | null; scheduled_contribution_id: string | null;
+    }>(
+      `SELECT id, status, amount_sats, lightning_invoice, vault_id, scheduled_contribution_id FROM transactions
        WHERE lightning_payment_hash=$1 AND user_id=$2 LIMIT 1`,
       [data.paymentHash, payload.sub]
     );
@@ -263,6 +272,7 @@ export const checkInvoiceStatus = createServerFn({ method: "POST" })
           [payload.sub, `Added ${amountSats.toLocaleString()} sats`, "Lightning deposit confirmed"]
         );
       }
+      await markScheduledContributionCompleted(tx.scheduled_contribution_id, amountSats);
       await execute(
         `INSERT INTO notifications(user_id, kind, title, body) VALUES($1,'deposit',$2,$3)`,
         [payload.sub, "Lightning deposit confirmed",
@@ -273,6 +283,7 @@ export const checkInvoiceStatus = createServerFn({ method: "POST" })
 
     if (blinkStatus === "EXPIRED") {
       await execute(`UPDATE transactions SET status='failed', updated_at=NOW() WHERE id=$1`, [tx.id]);
+      await markScheduledContributionFailed(tx.scheduled_contribution_id);
       return { status: "failed" as const, amountSats: Number(tx.amount_sats) };
     }
 
@@ -438,26 +449,34 @@ export const mobileMoneySend = createServerFn({ method: "POST" })
     amountSats: z.number().int().positive(),
     provider: z.enum(["airtel", "mtn", "zamtel"]),
     vaultId: z.string().optional(),
+    scheduledContributionId: z.string().uuid().optional(),
   }))
   .handler(async ({ data }) => {
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
 
     const config = getServerConfig();
+    if (data.scheduledContributionId) {
+      if (!data.vaultId) throw new Error("Scheduled contribution requires a Stack Vault destination");
+      await validateScheduledContribution(data.scheduledContributionId, payload.sub, data.vaultId);
+    }
 
     if (config.mockLipila) {
       await execute(
-        `INSERT INTO transactions(user_id, type, amount_sats, status, method, metadata, vault_id)
-         VALUES($1,'deposit',$2,'confirmed','mobile_money',$3,$4)`,
+        `INSERT INTO transactions(
+           user_id, type, amount_sats, status, method, metadata, vault_id, scheduled_contribution_id
+         )
+         VALUES($1,'deposit',$2,'confirmed','mobile_money',$3,$4,$5)`,
         [payload.sub, data.amountSats,
          JSON.stringify({ provider: data.provider, phone: data.phone, mock: true }),
-         data.vaultId ?? null]
+         data.vaultId ?? null, data.scheduledContributionId ?? null]
       );
       if (data.vaultId) {
         await creditVault(payload.sub, data.vaultId, data.amountSats);
       } else {
         await creditWallet(payload.sub, data.amountSats);
       }
+      await markScheduledContributionCompleted(data.scheduledContributionId ?? null, data.amountSats);
       await execute(
         `INSERT INTO activity_logs(user_id, action, title, meta) VALUES($1,$2,$3,$4)`,
         [payload.sub,
@@ -477,19 +496,30 @@ export const mobileMoneySend = createServerFn({ method: "POST" })
     const externalId = `ustack-deposit-${Date.now()}-${payload.sub.slice(0, 8)}`;
 
     const txRow = await queryOne<{ id: string }>(
-      `INSERT INTO transactions(user_id, type, amount_sats, status, method, metadata, vault_id, source_wallet, destination_wallet, exchange_rate_zmw, exchange_rate_usd, external_id)
-       VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4,'reserve','main',$5,$6,$7) RETURNING id`,
+      `INSERT INTO transactions(
+         user_id, type, amount_sats, status, method, metadata, vault_id,
+         source_wallet, destination_wallet, exchange_rate_zmw, exchange_rate_usd,
+         external_id, scheduled_contribution_id
+       )
+       VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4,'reserve','main',$5,$6,$7,$8) RETURNING id`,
       [payload.sub, data.amountSats,
        JSON.stringify({ provider: data.provider, phone: data.phone, amountZmw, externalId }),
-       data.vaultId ?? null, priceZmw, priceUsd, externalId]
+       data.vaultId ?? null, priceZmw, priceUsd, externalId, data.scheduledContributionId ?? null]
     );
 
-    const result = await requestPayment({
-      phone: data.phone,
-      amountZmw,
-      externalId,
-      narration: `UStack BTC savings deposit · K${amountZmw.toFixed(2)}`,
-    });
+    let result: Awaited<ReturnType<typeof requestPayment>>;
+    try {
+      result = await requestPayment({
+        phone: data.phone,
+        amountZmw,
+        externalId,
+        narration: `UStack BTC savings deposit · K${amountZmw.toFixed(2)}`,
+      });
+    } catch (error) {
+      await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [txRow?.id]);
+      await markScheduledContributionFailed(data.scheduledContributionId ?? null);
+      throw error;
+    }
 
     await execute(
       `UPDATE transactions SET metadata=metadata || $1::jsonb WHERE id=$2`,
@@ -517,6 +547,17 @@ export const checkMomoStatus = createServerFn({ method: "POST" })
     if (config.mockLipila) return { status: "SUCCESS" as const };
 
     const status = await getLipilaStatus(data.lipilaTransactionId);
+    if (status.status === "FAILED") {
+      const tx = await queryOne<{ id: string; scheduled_contribution_id: string | null }>(
+        `UPDATE transactions
+         SET status='failed',updated_at=NOW()
+         WHERE user_id=$1 AND method='mobile_money'
+           AND metadata->>'lipilaTransactionId'=$2 AND status='pending'
+         RETURNING id,scheduled_contribution_id`,
+        [payload.sub, data.lipilaTransactionId],
+      );
+      if (tx) await markScheduledContributionFailed(tx.scheduled_contribution_id);
+    }
 
     // Note: ledger crediting is handled exclusively by the Lipila webhook handler.
     // checkMomoStatus is only used for frontend polling to return the current status.

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Smartphone, Zap, Copy, Check, Wallet, LayoutGrid,
@@ -32,11 +32,13 @@ const WALLETS = [
 ];
 
 export function DepositSheet({
-  open, onClose, vaultContext,
+  open, onClose, vaultContext, initialAmountSats, scheduledContributionId,
 }: {
   open: boolean;
   onClose: () => void;
   vaultContext?: Vault | null;
+  initialAmountSats?: number;
+  scheduledContributionId?: string;
 }) {
   const [step, setStep] = useState<Step>("dest");
   const [dest, setDest] = useState<Dest>("balance");
@@ -51,6 +53,7 @@ export function DepositSheet({
   const [walletPickerOpen, setWalletPickerOpen] = useState(false);
   const [error, setError] = useState("");
   const [momoTxId, setMomoTxId] = useState<string | null>(null);
+  const prefillKey = useRef<string | null>(null);
 
   const { data: vaults = [] } = useVaults();
   const { data: priceData } = useBtcPrice();
@@ -77,14 +80,25 @@ export function DepositSheet({
   }, [momoStatus?.status, step]);
 
   useEffect(() => {
-    if (open && vaultContext) {
+    const nextPrefillKey = open && vaultContext
+      ? `${vaultContext.id}:${scheduledContributionId ?? ""}:${initialAmountSats ?? "default"}`
+      : null;
+    if (open && vaultContext && prefillKey.current !== nextPrefillKey) {
+      prefillKey.current = nextPrefillKey;
       setDest("vault");
       setSelectedVault(vaultContext);
       setStep("method");
+      if (initialAmountSats !== undefined) {
+        setLnAmount(initialAmountSats > 0 ? String(initialAmountSats) : "");
+        setAmount(initialAmountSats > 0
+          ? String(Math.max(1, Math.round((initialAmountSats / 100_000_000) * priceZmw)))
+          : "");
+      }
     } else if (!open) {
       resetAll();
+      prefillKey.current = null;
     }
-  }, [open, vaultContext]);
+  }, [open, vaultContext, initialAmountSats, scheduledContributionId, priceZmw]);
 
   const resetAll = () => {
     setStep("dest"); setDest("balance"); setSelectedVault(null);
@@ -122,6 +136,7 @@ export function DepositSheet({
           amountSats,
           provider,
           vaultId: dest === "vault" && selectedVault ? selectedVault.id : undefined,
+          scheduledContributionId,
         });
         if (result.mock || !result.pending) {
           setStep("done");
@@ -145,6 +160,7 @@ export function DepositSheet({
         amountSats: Number(lnAmount),
         memo: dest === "vault" && selectedVault ? `Deposit to ${selectedVault.name}` : "UStack deposit",
         vaultId: dest === "vault" && selectedVault ? selectedVault.id : undefined,
+        scheduledContributionId,
       });
       setInvoiceData(result);
     } catch (e: unknown) {

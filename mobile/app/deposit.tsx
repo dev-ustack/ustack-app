@@ -25,7 +25,11 @@ const MOMO_POLL_MS = 5_000;
 
 export default function DepositScreen() {
   const insets = useSafeAreaInsets();
-  const { vaultId } = useLocalSearchParams<{ vaultId?: string }>();
+  const { vaultId, amountSats, scheduledContributionId } = useLocalSearchParams<{
+    vaultId?: string;
+    amountSats?: string;
+    scheduledContributionId?: string;
+  }>();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Tab>('lightning');
 
@@ -49,6 +53,14 @@ export default function DepositScreen() {
 
   const { data: price } = useQuery({ queryKey: ['/price'], queryFn: api.price });
 
+  useEffect(() => {
+    const prefill = Array.isArray(amountSats) ? amountSats[0] : amountSats;
+    if (prefill === undefined) return;
+    const normalized = prefill === '0' ? '' : prefill.replace(/\D/g, '');
+    setLnSats(normalized);
+    setMomoSats(normalized);
+  }, [amountSats]);
+
   // ── Poll Lightning invoice status ───────────────────────────────────────
   useEffect(() => {
     if (!lnInvoice || lnStatus !== 'pending') return;
@@ -61,6 +73,8 @@ export default function DepositScreen() {
           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           qc.invalidateQueries({ queryKey: ['/wallet'] });
           qc.invalidateQueries({ queryKey: ['/activity'] });
+          qc.invalidateQueries({ queryKey: ['/vaults'] });
+          if (vaultId) qc.invalidateQueries({ queryKey: ['/stack-contributions', vaultId] });
         }
         if (res.status === 'failed') { setLnStatus('failed'); clearInterval(interval); }
       } catch { /* ignore */ }
@@ -83,6 +97,8 @@ export default function DepositScreen() {
           qc.invalidateQueries({ queryKey: ['/wallet'] });
           qc.invalidateQueries({ queryKey: ['/activity'] });
           qc.invalidateQueries({ queryKey: ['/notifications'] });
+          qc.invalidateQueries({ queryKey: ['/vaults'] });
+          if (vaultId) qc.invalidateQueries({ queryKey: ['/stack-contributions', vaultId] });
           if (vaultId) qc.invalidateQueries({ queryKey: [`/vault/${vaultId}`] });
         } else if (res.status === 'failed') {
           clearInterval(pollRef.current!);
@@ -100,7 +116,12 @@ export default function DepositScreen() {
     if (!sats || sats < 1) { Alert.alert('Enter amount in sats'); return; }
     setLnLoading(true);
     try {
-      const invoice = await api.createInvoice(sats, vaultId, `UStack deposit${vaultId ? ' to vault' : ''}`);
+      const invoice = await api.createInvoice(
+        sats,
+        vaultId,
+        `UStack deposit${vaultId ? ' to Stack Vault' : ''}`,
+        scheduledContributionId,
+      );
       setLnInvoice(invoice);
       setLnStep('invoice');
       setLnStatus('pending');
@@ -124,7 +145,7 @@ export default function DepositScreen() {
     if (!sats || sats < 1) { Alert.alert('Enter amount in sats'); return; }
     setMomoLoading(true);
     try {
-      const res = await api.momoDeposit(momoPhone, sats, momoProvider, vaultId);
+      const res = await api.momoDeposit(momoPhone, sats, momoProvider, vaultId, scheduledContributionId);
       setMomoTxId(res.txId);
       setMomoAmountSats(sats);
       setMomoAmountZmw(res.amountZmw);
@@ -245,7 +266,9 @@ export default function DepositScreen() {
                       <Ionicons name="checkmark-circle-outline" size={56} color={Colors.accent} />
                     </View>
                     <Text style={styles.successTitle}>Payment received!</Text>
-                    <Text style={styles.successSub}>{fmtSats(lnInvoice.amountSats)} has been credited to your wallet.</Text>
+                    <Text style={styles.successSub}>
+                      {fmtSats(lnInvoice.amountSats)} {vaultId ? 'has been credited to your Stack.' : 'has been credited to your wallet.'}
+                    </Text>
                     <TouchableOpacity style={styles.doneBtn} onPress={() => router.back()}>
                       <Text style={styles.doneBtnText}>Done</Text>
                     </TouchableOpacity>
