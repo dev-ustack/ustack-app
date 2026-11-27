@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useEffect } from "react";
 import { PhoneFrame } from "@/components/ustack/PhoneFrame";
-import { Logo } from "@/components/ustack/Logo";
+import logoAnimationUrl from "../../mobile/assets/ustack-logo-animation.gif?url";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
 function Splash() {
   const nav = useNavigate();
   useEffect(() => {
-    const t = setTimeout(() => nav({ to: "/welcome" }), 2200);
+    const t = setTimeout(() => nav({ to: "/welcome" }), 3200);
     return () => clearTimeout(t);
   }, [nav]);
 
@@ -31,12 +31,13 @@ function Splash() {
           animate={{ scale: [0.9, 1.04, 1], opacity: 1 }}
           transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
         >
-          <motion.div
-            animate={{ y: [0, -8, 0] }}
+          <motion.img
+            src={logoAnimationUrl}
+            alt="UStack logo animation"
+            animate={{ y: [0, -4, 0] }}
             transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-          >
-            <Logo size={96} />
-          </motion.div>
+            className="w-[min(82vw,360px)] aspect-video rounded-3xl object-contain shadow-[0_20px_80px_rgba(247,113,21,0.16)]"
+          />
         </motion.div>
         <motion.div
           initial={{ opacity: 0, y: 12 }}

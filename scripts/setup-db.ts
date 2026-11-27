@@ -8,6 +8,7 @@
  */
 
 import pg from "pg";
+import { readFile } from "node:fs/promises";
 
 const { Pool } = pg;
 
@@ -332,6 +333,12 @@ async function main() {
       created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `, "migration 001 — wallet_transfers + constraints");
+
+  const stackReminderMigration = await readFile(
+    new URL("../migrations/003_stack_contribution_reminders.sql", import.meta.url),
+    "utf8",
+  );
+  await run(stackReminderMigration, "migration 003 — Stack contribution reminders");
 
   console.log("\n✅ Database setup complete.");
   await pool.end();
