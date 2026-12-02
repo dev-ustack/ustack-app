@@ -195,7 +195,7 @@ async function main() {
       user_id uuid NOT NULL,
       name character varying(50) NOT NULL,
       vault_type character varying(10) NOT NULL,
-      emoji character varying(10) DEFAULT '💰'::character varying,
+      emoji text DEFAULT '💰'::text,
       accent character varying(10) DEFAULT 'btc'::character varying,
       goal_sats bigint DEFAULT 0 NOT NULL,
       current_sats bigint DEFAULT 0 NOT NULL,
