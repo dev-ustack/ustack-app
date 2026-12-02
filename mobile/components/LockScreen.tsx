@@ -102,8 +102,7 @@ export default function LockScreen({ onUnlock, pinEnabled = false }: Props) {
         <View style={styles.glow} />
 
         <View style={styles.content}>
-          <Logo size={60} />
-          <Text style={styles.appName}>UStack</Text>
+          <Logo size={50} showText />
           <Text style={styles.subtitle}>Enter your PIN</Text>
         </View>
 
@@ -151,8 +150,7 @@ export default function LockScreen({ onUnlock, pinEnabled = false }: Props) {
       <View style={styles.glow} />
 
       <View style={styles.content}>
-        <Logo size={72} />
-        <Text style={styles.appName}>UStack</Text>
+        <Logo size={60} showText />
         <Text style={styles.subtitle}>Unlock to continue</Text>
       </View>
 

@@ -3,6 +3,7 @@
     "name": "UStack",
     "slug": "ustack",
     "version": "1.0.0",
+    "icon": "./assets/ustack-mark.png",
     "orientation": "portrait",
     "scheme": "ustack",
     "userInterfaceStyle": "dark",
@@ -16,7 +17,8 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0E1117"
+        "foregroundImage": "./assets/ustack-mark.png",
+        "backgroundColor": "#231739"
       },
       "package": "app.ustack.bitcoin",
       "softwareKeyboardLayoutMode": "pan",
@@ -36,7 +38,12 @@
       "expo-secure-store",
       [
         "expo-splash-screen",
-        { "backgroundColor": "#0E1117", "resizeMode": "contain" }
+        {
+          "image": "./assets/ustack-mark.png",
+          "imageWidth": 112,
+          "backgroundColor": "#0E1117",
+          "resizeMode": "contain"
+        }
       ],
       [
         "expo-local-authentication",

@@ -2,6 +2,7 @@ import { Menu, Bell } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/context/auth-context";
 import { useNotifications } from "@/lib/hooks/useAppData";
+import { Logo } from "./Logo";
 
 export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => void }) {
   const { user, profile } = useAuth();
@@ -10,7 +11,7 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
   const initials = profile?.avatar_initials ?? user?.username?.slice(0, 2).toUpperCase() ?? "??";
 
   return (
-    <div className="flex items-center justify-between px-5 pt-12 pb-3">
+    <div className="relative flex items-center justify-between px-5 pt-12 pb-3">
       <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={onMenu}
@@ -19,6 +20,10 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
       >
         <Menu className="w-5 h-5" />
       </motion.button>
+
+      <div className="absolute left-1/2 -translate-x-1/2">
+        <Logo size={27} showText />
+      </div>
 
       <div className="flex items-center gap-2">
         <motion.button

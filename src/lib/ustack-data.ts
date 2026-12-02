@@ -39,7 +39,7 @@ export interface Activity {
 
 export interface Notif {
   id: string;
-  kind: "milestone" | "deposit" | "protection" | "summary" | "warning";
+  kind: "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder";
   title: string;
   body: string;
   when: string;

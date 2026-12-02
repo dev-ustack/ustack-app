@@ -24,8 +24,7 @@ export default function WelcomeScreen() {
 
       {/* Hero section */}
       <View style={styles.hero}>
-        <Logo size={80} />
-        <Text style={styles.brand}>UStack</Text>
+        <Logo size={58} showText />
         <Text style={styles.tagline}>Stack Bitcoin safely.</Text>
         <Text style={styles.sub}>Your personal Bitcoin savings vault.{'\n'}Safe, private, yours.</Text>
 

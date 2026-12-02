@@ -85,8 +85,7 @@ function Auth() {
           </button>
 
           <div className="flex items-center gap-3 mt-8">
-            <Logo size={36} />
-            <span className="text-base font-semibold tracking-wide">UStack</span>
+            <Logo size={36} showText />
           </div>
 
           <AnimatePresence mode="wait">

@@ -24,8 +24,7 @@ function Welcome() {
           transition={{ duration: 0.6 }}
           className="flex flex-col items-center"
         >
-          <Logo size={52} />
-          <div className="mt-2.5 text-sm font-semibold tracking-widest text-muted-foreground uppercase">UStack</div>
+          <Logo size={48} showText />
         </motion.div>
 
         <div className="flex flex-col items-center text-center px-2">
