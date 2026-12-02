@@ -2,7 +2,6 @@ import { Menu, Bell } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAuth } from "@/lib/context/auth-context";
 import { useNotifications } from "@/lib/hooks/useAppData";
-import { Logo } from "./Logo";
 
 export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => void }) {
   const { user, profile } = useAuth();
@@ -20,11 +19,6 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
       >
         <Menu className="w-5 h-5" />
       </motion.button>
-
-      <div className="flex items-center gap-2">
-        <Logo size={30} />
-        <span className="text-sm font-semibold tracking-wide text-foreground">UStack</span>
-      </div>
 
       <div className="flex items-center gap-2">
         <motion.button

@@ -696,11 +696,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       if (!payload) return err("Unauthorized", 401);
       const url = new URL(request.url);
       const limit = Math.min(parseInt(url.searchParams.get("limit") ?? "30"), 100);
-      const txs = await query<{
-        id: string; type: string; amount_sats: number | string; status: string;
-        method: string | null; vault_name: string | null; vault_emoji: string | null;
-        created_at: string | Date;
-      }>(
+      const txs = await query(
         `SELECT t.*,v.name as vault_name,v.emoji as vault_emoji FROM transactions t LEFT JOIN vaults v ON t.vault_id=v.id WHERE t.user_id=$1 ORDER BY t.created_at DESC LIMIT $2`,
         [payload.sub, limit]
       );
@@ -714,13 +710,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
     if (path === "/notifications" && method === "GET") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const notifs = await query<{
-        id: string; kind: string; title: string; body: string; unread: boolean;
-        created_at: string | Date;
-        data: { type?: string; scheduledContributionId?: string; vaultId?: string; amountSats?: number };
-        contribution_status: "pending" | "completed" | "skipped" | "failed" | null;
-        contribution_actionable: boolean | null;
-      }>(
+      const notifs = await query(
         `SELECT n.id,n.kind,n.title,n.body,n.unread,n.created_at,n.data,
                 sc.status AS contribution_status,
                 (sc.status='pending' AND NOT EXISTS (
