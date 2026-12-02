@@ -31,7 +31,7 @@ export interface Vault {
 
 export interface Activity {
   id: string;
-  kind: "deposit" | "milestone" | "streak" | "protection" | "withdraw" | "vault" | "vault_deposit" | "vault_withdraw" | "vault_created" | "send" | "login";
+  kind: "deposit" | "milestone" | "streak" | "protection" | "withdraw" | "vault" | "vault_deposit" | "vault_withdraw" | "vault_created" | "send" | "login" | "stack_reminder";
   title: string;
   meta: string;
   when: string;

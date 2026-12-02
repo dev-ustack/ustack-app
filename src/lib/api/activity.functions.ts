@@ -3,6 +3,13 @@ import { z } from "zod";
 import { query, execute } from "../db/index.server";
 import { verifyToken } from "../auth.server";
 
+type StackNotificationData = {
+  type?: string;
+  scheduledContributionId?: string;
+  vaultId?: string;
+  amountSats?: number;
+};
+
 export const getActivity = createServerFn({ method: "POST" })
   .inputValidator(z.object({ token: z.string(), limit: z.number().default(30) }))
   .handler(async ({ data }) => {
@@ -34,7 +41,7 @@ export const getNotifications = createServerFn({ method: "POST" })
 
     const rows = await query<{
       id: string; kind: string; title: string; body: string; unread: boolean; created_at: string;
-      data: Record<string, unknown>; contribution_status: "pending" | "completed" | "skipped" | "failed" | null;
+      data: StackNotificationData; contribution_status: "pending" | "completed" | "skipped" | "failed" | null;
       contribution_actionable: boolean | null;
     }>(
       `SELECT n.id,n.kind,n.title,n.body,n.unread,n.created_at,n.data,
@@ -51,7 +58,7 @@ export const getNotifications = createServerFn({ method: "POST" })
 
     return rows.map((r) => ({
       id: r.id,
-      kind: r.kind as "milestone" | "deposit" | "protection" | "summary" | "warning",
+      kind: r.kind as "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder",
       title: r.title,
       body: r.body,
       when: timeAgo(new Date(r.created_at)),

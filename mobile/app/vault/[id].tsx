@@ -126,6 +126,7 @@ export default function VaultDetailScreen() {
   }
 
   function openEditPlan() {
+    if (!vault) return;
     setEditName(vault.name);
     setEditGoalSats(String(vault.goalSats));
     setEditGoalDescription(vault.goalDescription ?? '');
@@ -533,6 +534,7 @@ const styles = StyleSheet.create({
   frequencyRow: { flexDirection: 'row', gap: 8 },
   frequencyBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
   frequencyBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  frequencyTextActive: { color: Colors.primaryForeground, fontSize: 12, fontWeight: '700' },
   frequencyText: { color: Colors.mutedForeground, fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },
   weekdayRow: { flexDirection: 'row', gap: 5 },
   weekdayBtn: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 8, borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.card },
