@@ -215,7 +215,7 @@ export function WithdrawSheet({
                 <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
               </button>
               <button onClick={() => selectSource("vault")} className="flex items-center gap-4 rounded-2xl glass p-5 text-left transition active:scale-[0.98] border border-transparent hover:border-white/10">
-                <div className="w-12 h-12 rounded-xl bg-card border border-white/8 flex items-center justify-center shrink-0" style={{ color: "oklch(0.73 0.19 55)" }}><LayoutGrid className="w-6 h-6" /></div>
+                <div className="w-12 h-12 rounded-xl bg-card border border-white/8 flex items-center justify-center shrink-0" style={{ color: "var(--primary)" }}><LayoutGrid className="w-6 h-6" /></div>
                 <div className="flex-1">
                   <div className="text-sm font-semibold">From a Vault</div>
                   <div className="text-xs text-muted-foreground mt-0.5">{vaults.length} vault{vaults.length !== 1 ? "s" : ""} available</div>
@@ -249,7 +249,7 @@ export function WithdrawSheet({
                           </span>
                         )}
                         {stackEarly && !hodlLocked && (
-                          <span className="flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[oklch(0.73_0.19_55)]/15 text-[oklch(0.85_0.15_55)] shrink-0">
+                          <span className="flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-primary/15 text-primary shrink-0">
                             <AlertTriangle className="w-2.5 h-2.5" /> 45% fee
                           </span>
                         )}
@@ -279,7 +279,7 @@ export function WithdrawSheet({
               <button onClick={() => setStep("vault")} className="flex items-center gap-1 text-xs text-muted-foreground mb-4"><ArrowLeft className="w-3.5 h-3.5" /> Back</button>
             )}
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5 flex flex-col items-center text-center gap-3">
-              <div className="w-16 h-16 rounded-2xl bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.73 0.19 55)" }}><Lock className="w-8 h-8" /></div>
+              <div className="w-16 h-16 rounded-2xl bg-card border border-white/8 flex items-center justify-center" style={{ color: "var(--primary)" }}><Lock className="w-8 h-8" /></div>
               <div className="text-base font-semibold">Hodl Vault: No Early Exit</div>
               <div className="text-sm text-muted-foreground leading-relaxed">
                 <span className="font-semibold text-foreground">{vault.name}</span> is time-locked. There is no early exit, not even with a fee. Sats stay locked until the period ends.
@@ -336,7 +336,7 @@ export function WithdrawSheet({
                   <AmountField amount={amount} setAmount={setAmount} maxAmount={maxAmount} />
                   {isEarly && <EarlyWarningBadge pct={pct} penaltyPct={penaltyPct} />}
                   {error && <p className="text-sm text-destructive text-center">{error}</p>}
-                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-[oklch(0.73_0.19_55)]/20 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/30" : "bg-primary text-primary-foreground"}`}>
+                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : "Continue"}
                   </button>
                 </motion.div>
@@ -386,7 +386,7 @@ export function WithdrawSheet({
                   <button
                     disabled={!canContinue() || isPending}
                     onClick={() => requireAuth(isEarly ? "warning" : "withdraw")}
-                    className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-[oklch(0.73_0.19_55)]/20 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/30" : "bg-primary text-primary-foreground"}`}
+                    className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}
                   >
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : <><Smartphone className="w-4 h-4" /> Send to Mobile Money</>}
                   </button>
@@ -433,7 +433,7 @@ export function WithdrawSheet({
                   <AmountField amount={amount} setAmount={setAmount} maxAmount={maxAmount} />
                   {isEarly && <EarlyWarningBadge pct={pct} penaltyPct={penaltyPct} />}
                   {error && <p className="text-sm text-destructive text-center">{error}</p>}
-                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-[oklch(0.73_0.19_55)]/20 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/30" : "bg-primary text-primary-foreground"}`}>
+                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : "Continue"}
                   </button>
                 </motion.div>
@@ -481,9 +481,9 @@ export function WithdrawSheet({
         {/* Step 4: Tap-out penalty confirmation */}
         {step === "warning" && vault && (
           <motion.div key="warning" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-            <div className="rounded-2xl border border-[oklch(0.73_0.19_55)]/30 bg-[oklch(0.73_0.19_55)]/10 p-5">
+            <div className="rounded-2xl border border-primary/30 bg-primary/10 p-5">
               <div className="flex items-center gap-2 mb-3">
-                <AlertTriangle className="w-5 h-5 text-[oklch(0.73_0.19_55)]" />
+                <AlertTriangle className="w-5 h-5 text-primary" />
                 <div className="text-sm font-semibold">{vault.type === "hodl" ? "Confirm HODL Tap-Out" : "Tap-Out Penalty"}</div>
               </div>
               <p className="text-xs text-muted-foreground mb-4 leading-relaxed">
@@ -494,7 +494,7 @@ export function WithdrawSheet({
               <div className="flex flex-col gap-2 text-sm text-muted-foreground">
                 <div className="flex justify-between"><span>Current vault balance</span><span className="text-foreground font-semibold">{fmtSats(vault.currentSats)}</span></div>
                 <div className="flex justify-between"><span>Withdrawal amount</span><span className="text-foreground font-semibold">{fmtSats(Number(amount))}</span></div>
-                <div className="flex justify-between text-[oklch(0.85_0.15_55)]"><span>Tap-out penalty ({formatHodlPenaltyPct(penaltyPct)})</span><span className="font-semibold">−{fmtSats(penalty)}</span></div>
+                <div className="flex justify-between text-primary"><span>Tap-out penalty ({formatHodlPenaltyPct(penaltyPct)})</span><span className="font-semibold">−{fmtSats(penalty)}</span></div>
                 <div className="h-px bg-white/10 my-1" />
                 <div className="flex justify-between"><span>You receive</span><span className="text-foreground font-semibold">{fmtSats(receiveAmount)}</span></div>
               </div>
@@ -514,7 +514,7 @@ export function WithdrawSheet({
             {error && <p className="mt-3 text-sm text-destructive text-center">{error}</p>}
             <div className="mt-5 flex gap-3">
               <button onClick={() => setStep("amount")} className="flex-1 glass py-4 rounded-2xl font-semibold text-sm">Stay the course</button>
-              <button disabled={isPending} onClick={handleWithdraw} className="flex-1 bg-[oklch(0.73_0.19_55)]/20 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/30 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40">
+              <button disabled={isPending} onClick={handleWithdraw} className="flex-1 bg-primary/20 text-primary border border-primary/30 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40">
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Tap out anyway"}
               </button>
             </div>
@@ -574,8 +574,8 @@ function AmountField({ amount, setAmount, maxAmount }: { amount: string; setAmou
 
 function EarlyWarningBadge({ pct, penaltyPct }: { pct: number; penaltyPct: number }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-[oklch(0.73_0.19_55)]/10 border border-[oklch(0.73_0.19_55)]/20 px-3 py-2">
-      <AlertTriangle className="w-3.5 h-3.5 text-[oklch(0.73_0.19_55)] shrink-0" />
+    <div className="flex items-center gap-2 rounded-xl bg-primary/10 border border-primary/20 px-3 py-2">
+      <AlertTriangle className="w-3.5 h-3.5 text-primary shrink-0" />
       <span className="text-xs text-muted-foreground">Vault at <span className="text-foreground font-semibold">{Math.round(pct * 100)}%</span>. Early withdrawal applies a {penaltyPct}% penalty.</span>
     </div>
   );
@@ -584,7 +584,7 @@ function EarlyWarningBadge({ pct, penaltyPct }: { pct: number; penaltyPct: numbe
 function MethodCard({ active, onClick, icon: Icon, label, sub }: { active: boolean; onClick: () => void; icon: typeof Zap; label: string; sub: string }) {
   return (
     <button onClick={onClick} className={`rounded-2xl p-3 flex flex-col items-start gap-2 text-left transition border ${active ? "bg-card border-primary/50" : "bg-card/50 border-transparent"}`}>
-      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={active ? { background: "oklch(0.73 0.19 55)", color: "white" } : { background: "oklch(1 0 0 / 0.05)" }}>
+      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={active ? { background: "var(--primary)", color: "var(--primary-foreground)" } : { background: "oklch(1 0 0 / 0.05)" }}>
         <Icon className="w-4 h-4" />
       </div>
       <div>

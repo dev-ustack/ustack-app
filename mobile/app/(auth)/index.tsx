@@ -25,7 +25,7 @@ export default function WelcomeScreen() {
       {/* Hero section */}
       <View style={styles.hero}>
         <Logo size={58} showText />
-        <Text style={styles.tagline}>Stack Bitcoin safely.</Text>
+        <Text style={styles.tagline}>USTACK. Because Money Matters.</Text>
         <Text style={styles.sub}>Your personal Bitcoin savings vault.{'\n'}Safe, private, yours.</Text>
 
         {/* Feature badges */}
@@ -78,8 +78,8 @@ const styles = StyleSheet.create({
     letterSpacing: -1.5, marginTop: 4,
   },
   tagline: {
-    color: Colors.foreground, fontSize: 22, fontWeight: '600',
-    textAlign: 'center', letterSpacing: -0.5,
+    color: Colors.brightOrange, fontSize: 18, fontWeight: '700',
+    textAlign: 'center', letterSpacing: 0.1,
   },
   sub: {
     color: Colors.mutedForeground, fontSize: 15, textAlign: 'center',

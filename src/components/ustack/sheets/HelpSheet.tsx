@@ -96,7 +96,7 @@ export function HelpSheet({ open, onClose }: { open: boolean; onClose: () => voi
               <ExternalLink className="w-4 h-4 text-muted-foreground" />
             </a>
             <a href="mailto:support@ustack.app" className="rounded-2xl glass p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.73 0.19 55)" }}>
+              <div className="w-10 h-10 rounded-xl bg-card border border-white/8 flex items-center justify-center" style={{ color: "var(--primary)" }}>
                 <Mail className="w-5 h-5" />
               </div>
               <div className="flex-1 text-left">
@@ -114,6 +114,7 @@ export function HelpSheet({ open, onClose }: { open: boolean; onClose: () => voi
           <div className="rounded-3xl glass p-6 flex flex-col items-center gap-3 text-center">
             <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center text-primary-foreground text-3xl font-semibold">U</div>
             <div className="text-xl font-semibold">UStack</div>
+            <div className="text-xs font-semibold tracking-wide text-primary">USTACK. Because Money Matters.</div>
             <div className="text-xs text-muted-foreground">Version 1.0.0</div>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
               Save Bitcoin the smart way. Vault-based savings built for discipline, not trading. Built for Zambia and Africa.
@@ -124,8 +125,8 @@ export function HelpSheet({ open, onClose }: { open: boolean; onClose: () => voi
             {[
               { icon: Shield, title: "Non-custodial", body: "Your keys. Your coins. We never hold your funds.", color: "oklch(0.82 0.17 140)" },
               { icon: Lock, title: "Privacy first", body: "Minimal data collection. No selling your information.", color: "oklch(0.86 0.13 160)" },
-              { icon: Zap, title: "Lightning fast", body: "Instant Lightning Network deposits and withdrawals.", color: "oklch(0.74 0.18 55)" },
-              { icon: Info, title: "Open building", body: "Made in Zambia. Africa-native Bitcoin savings.", color: "oklch(0.73 0.19 55)" },
+              { icon: Zap, title: "Lightning fast", body: "Instant Lightning Network deposits and withdrawals.", color: "var(--primary)" },
+              { icon: Info, title: "Open building", body: "Made in Zambia. Africa-native Bitcoin savings.", color: "var(--primary)" },
             ].map(({ icon: Icon, title, body, color }) => (
               <div key={title} className="rounded-2xl glass p-4 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-card border border-white/8 flex items-center justify-center shrink-0" style={{ color }}>

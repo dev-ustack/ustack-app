@@ -1,40 +1,40 @@
-// UStack color palette — synced with the web app's oklch design tokens
-// (converted to hex for React Native compatibility)
+// Official UStack palette shared with the web theme.
 
 export const Colors = {
   // Backgrounds
-  background:    '#0E1117',   // oklch(0.28 0.015 268) — near-black navy
-  card:          '#161B27',   // oklch(0.33 0.016 268)
-  cardElevated:  '#1D2235',   // oklch(0.38 0.017 268)
-  muted:         '#1A1F30',   // oklch(0.35 0.014 268)
+  background:    '#102040',
+  card:          '#0B2945',
+  cardElevated:  '#173753',
+  muted:         '#16324F',
 
   // Text
-  foreground:       '#F2F3F8',  // oklch(0.97 0.005 250) — near white
-  mutedForeground:  '#9DA2B8',  // oklch(0.72 0.02 260)
+  foreground:       '#F5F7FB',
+  mutedForeground:  '#B9C7D9',
 
-  // Primary — Bitcoin orange
-  primary:            '#E8921A',  // oklch(0.73 0.19 55)
-  primaryForeground:  '#0E1117',
+  // Official UStack oranges
+  primary:            '#F36C00',
+  brightOrange:       '#F57400',
+  primaryForeground:  '#102040',
 
-  // Accent — lime / teal green
-  accent:  '#6FD37E',  // oklch(0.82 0.17 140)
+  // Brand highlight and semantic status colors
+  accent:  '#F57400',
+  success: '#6FD37E',
 
-  // Teal — used for badge icons
-  teal:  '#4CC9D6',  // oklch(0.78 0.14 190)
+  // Secondary brand highlight
+  teal:  '#F57400',
 
   // Semantic
-  destructive:  '#E5413A',  // oklch(0.65 0.22 15)
-  success:      '#6FD37E',
+  destructive:  '#E5484D',
 
   // Vault accent palette
-  btc:    '#E8921A',
+  btc:    '#F57400',
   gold:   '#F5C842',
   purple: '#9B5FE8',
   rose:   '#E85F9A',
   blue:   '#5B8CE8',
 
   // Borders / overlays
-  border:  'rgba(255, 255, 255, 0.08)',
+  border:  'rgba(255, 255, 255, 0.10)',
   overlay: 'rgba(0, 0, 0, 0.6)',
 
   // Shared radius

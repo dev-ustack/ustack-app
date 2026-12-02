@@ -42,7 +42,7 @@ export default function TransactionItem({ tx }: Props) {
         </Text>
       </View>
       <View style={styles.right}>
-        <Text style={[styles.amount, { color: isOut ? Colors.destructive : Colors.accent }]}>
+        <Text style={[styles.amount, { color: isOut ? Colors.destructive : Colors.success }]}>
           {isOut ? '−' : '+'}{fmtSats(tx.amountSats)}
         </Text>
         <View style={[styles.status, tx.status === 'confirmed' ? styles.confirmed : tx.status === 'pending' ? styles.pending : styles.failed]}>
@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end', gap: 4 },
   amount: { fontSize: 14, fontWeight: '700' },
   status: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  confirmed: { backgroundColor: Colors.accent + '22' },
+  confirmed: { backgroundColor: Colors.success + '22' },
   pending: { backgroundColor: Colors.primary + '22' },
   failed: { backgroundColor: Colors.destructive + '22' },
   statusText: { fontSize: 10, color: Colors.mutedForeground, fontWeight: '600' },

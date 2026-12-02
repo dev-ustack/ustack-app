@@ -99,7 +99,7 @@ function Signup() {
                   key={s}
                   animate={{ width: s === step ? 24 : 8, opacity: i <= idx ? 1 : 0.3 }}
                   className="h-1.5 rounded-full"
-                  style={{ background: i <= idx ? "oklch(0.73 0.19 55)" : "oklch(0.4 0.01 260)" }}
+                  style={{ background: i <= idx ? "var(--primary)" : "oklch(0.4 0.01 260)" }}
                 />
               );
             })}

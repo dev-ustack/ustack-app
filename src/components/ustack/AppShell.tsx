@@ -21,12 +21,10 @@ import { EditProfileSheet } from "./sheets/EditProfileSheet";
 import { EditStackPlanSheet } from "./sheets/EditStackPlanSheet";
 import { AppLock } from "./AppLock";
 import { useAuth } from "@/lib/context/auth-context";
-import { useBtcPrice, useSecurityStatus, useVaults } from "@/lib/hooks/useAppData";
+import { useBtcPrice, useSecurityStatus, useVaults, useRecordPriceShieldAction } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
 
 const INACTIVITY_MS = 3 * 60 * 1000;
-
-const PRICE_PROTECTION_THRESHOLD_PCT = 2;
 
 export type SheetKind =
   | null
@@ -57,8 +55,17 @@ export function AppShell() {
   const [locked, setLocked] = useState(true);
 
   const { data: btcPrice } = useBtcPrice();
+  const priceShieldAction = useRecordPriceShieldAction();
+  const [activePriceShieldReview, setActivePriceShieldReview] = useState<{ eventId: string; vaultId: string } | null>(null);
   const { data: security } = useSecurityStatus();
   const { data: vaults = [] } = useVaults();
+
+  const finishPriceShieldReview = () => {
+    if (activePriceShieldReview) {
+      void priceShieldAction.mutateAsync({ ...activePriceShieldReview, action: "review_cancelled" }).catch(() => {});
+      setActivePriceShieldReview(null);
+    }
+  };
 
   const inactivityTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -136,11 +143,8 @@ export function AppShell() {
     setSheet("withdraw");
   };
 
-  // Alert theme: price dropped past the platform 2% threshold
-  const alertTheme = (btcPrice?.change30m ?? 0) <= -PRICE_PROTECTION_THRESHOLD_PCT;
-
   return (
-    <div className={`min-h-screen w-full bg-background flex items-center justify-center md:p-8 relative overflow-hidden${alertTheme ? " theme-alert" : ""}`}>
+    <div className="min-h-screen w-full bg-background flex items-center justify-center md:p-8 relative overflow-hidden">
 
       {/* phone container */}
       <div className="relative w-full md:w-[420px] md:h-[860px] h-[100dvh] md:rounded-[3rem] overflow-hidden md:border md:border-white/10 md:shadow-float bg-background">
@@ -211,6 +215,13 @@ export function AppShell() {
           open={sheet === "notifications"}
           onClose={() => setSheet(null)}
           onAddStackContribution={openScheduledDeposit}
+          onReviewPriceShieldVault={(vaultId, eventId) => {
+            const vault = vaults.find((candidate) => candidate.id === vaultId);
+            if (vault) {
+              setActivePriceShieldReview({ eventId, vaultId });
+              openVault(vault);
+            }
+          }}
         />
         <CreateVaultSheet open={sheet === "createVault"} onClose={() => setSheet(null)} onDeposit={(vault) => openDeposit(vault)} />
         <DepositSheet
@@ -232,10 +243,10 @@ export function AppShell() {
         />
         <VaultDetailSheet
           open={sheet === "vaultDetail"}
-          vault={activeVault}
-          onClose={() => setSheet(null)}
-          onDeposit={() => { setSheet(null); setTimeout(() => openDeposit(activeVault!), 120); }}
-          onWithdraw={() => { setSheet(null); setTimeout(() => openWithdraw(activeVault!), 120); }}
+          vault={vaults.find((v) => v.id === activeVault?.id) ?? activeVault}
+          onClose={() => { finishPriceShieldReview(); setSheet(null); }}
+          onDeposit={() => { finishPriceShieldReview(); setSheet(null); setTimeout(() => openDeposit(activeVault!), 120); }}
+          onWithdraw={() => { finishPriceShieldReview(); setSheet(null); setTimeout(() => openWithdraw(activeVault!), 120); }}
           onEditStack={() => setSheet("editStackPlan")}
         />
         <EditStackPlanSheet

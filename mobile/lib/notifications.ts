@@ -19,7 +19,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
         name: 'UStack Notifications',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#E8921A',
+        lightColor: '#F36C00',
         sound: 'default',
       });
     }

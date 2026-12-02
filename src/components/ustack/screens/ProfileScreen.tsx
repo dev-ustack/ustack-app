@@ -41,15 +41,15 @@ export function ProfileScreen({ onEdit, onSettings, onHelp, onLogout }: {
         </button>
       </div>
 
-      {/* Price Protection — always active platform feature */}
+      {/* PriceShield is enabled individually from each Vault */}
       <div className="rounded-2xl glass p-4 flex items-center justify-between border" style={{ borderColor: "oklch(0.82 0.17 140 / 0.3)" }}>
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-card border border-white/8">
             <ShieldCheck className="w-5 h-5" style={{ color: "oklch(0.82 0.17 140)" }} />
           </div>
           <div>
-            <div className="text-sm font-semibold text-foreground">Price Protection</div>
-            <div className="text-xs text-muted-foreground mt-0.5">Auto-shields at 2% BTC drop</div>
+            <div className="text-sm font-semibold text-foreground">PriceShield alerts</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Enable alerts from each Vault. No automatic conversions.</div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border shrink-0" style={{ borderColor: "oklch(0.82 0.17 140 / 0.4)" }}>
@@ -57,7 +57,7 @@ export function ProfileScreen({ onEdit, onSettings, onHelp, onLogout }: {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-60" style={{ background: "oklch(0.82 0.17 140)" }} />
             <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: "oklch(0.82 0.17 140)" }} />
           </span>
-          <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: "oklch(0.82 0.17 140)" }}>Active</span>
+          <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: "oklch(0.82 0.17 140)" }}>Alerts</span>
         </div>
       </div>
 

@@ -100,7 +100,7 @@ function AppLockWrapper({ children }: { children: React.ReactNode }) {
     const responseSub = addResponseListener((response) => {
       queryClient.invalidateQueries({ queryKey: ['/notifications'] });
       const data = response.notification.request.content.data as { type?: string } | undefined;
-      if (data?.type === 'stack_reminder') router.push('/(tabs)/activity');
+      if (data?.type === 'stack_reminder' || data?.type === 'price_shield_alert') router.push('/(tabs)/activity');
     });
     return () => { notifSub.remove(); responseSub.remove(); };
   }, []);

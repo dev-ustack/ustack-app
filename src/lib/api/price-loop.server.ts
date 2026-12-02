@@ -1,45 +1,50 @@
-import { queryOne, execute } from "../db/index.server";
-import { evaluateProtection } from "./protection.service";
+import {
+  deliverPendingPriceShieldPushes,
+  getPriceShieldConfig,
+  markPriceFeedStale,
+  runPriceShieldTick,
+} from "./price-shield.server";
 
 let started = false;
 
-const ZMW_PER_USD = 27.5;
-
-async function fetchAndStoreBtcPrice(): Promise<number> {
+async function runNextTick() {
   try {
-    const res = await fetch(
-      "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,zmw"
+    const snapshot = await runPriceShieldTick();
+    console.log(
+      `[price-loop] Blink BTC/USD $${snapshot.priceUsd.toFixed(2)}, 24h change ${snapshot.change24hPct?.toFixed(2) ?? "unavailable"}%`,
     );
-    if (!res.ok) throw new Error("CoinGecko unavailable");
-    const json = await res.json() as { bitcoin?: { usd?: number; zmw?: number } };
-    const priceUsd = json.bitcoin?.usd ?? 0;
-    const priceZmw = json.bitcoin?.zmw ?? priceUsd * ZMW_PER_USD;
-    if (priceUsd > 0) {
-      await execute(
-        `INSERT INTO btc_prices(price_usd, price_zmw) VALUES($1,$2)`,
-        [priceUsd, priceZmw]
-      );
+  } catch (error) {
+    console.error("[price-loop] Blink price tick failed; no PriceShield action was taken:", error);
+    try {
+      const code = error instanceof Error && error.message.includes("(503)")
+        ? "blink_http_503"
+        : error instanceof Error && error.message.includes("stale")
+          ? "blink_stale_timestamp"
+          : "blink_unavailable_or_invalid";
+      await markPriceFeedStale(code);
+    } catch (markError) {
+      console.error("[price-loop] Could not mark cached market data stale:", markError);
     }
-    return priceUsd;
-  } catch {
-    const last = await queryOne<{ price_usd: string }>(
-      `SELECT price_usd FROM btc_prices ORDER BY fetched_at DESC LIMIT 1`
-    );
-    return last ? Number(last.price_usd) : 0;
   }
-}
+  try {
+    await deliverPendingPriceShieldPushes();
+  } catch (error) {
+    console.error("[price-loop] PriceShield push outbox processing failed:", error);
+  }
 
-async function tick() {
-  const priceUsd = await fetchAndStoreBtcPrice();
-  if (priceUsd > 0) {
-    await evaluateProtection(priceUsd);
+  let intervalSeconds = 60;
+  try {
+    const config = await getPriceShieldConfig();
+    if (config) intervalSeconds = Math.max(30, Number(config.monitoring_interval_seconds) || 60);
+  } catch (error) {
+    console.error("[price-loop] Could not read PriceShield polling interval:", error);
   }
+  setTimeout(() => void runNextTick(), intervalSeconds * 1000);
 }
 
 export function startPriceLoop() {
   if (started) return;
   started = true;
-  console.log("[price-loop] Starting — fetching BTC price every 60s");
-  tick().catch(console.error);
-  setInterval(() => tick().catch(console.error), 60_000);
+  console.log("[price-loop] Starting Blink BTC price monitoring (default interval: 60s)");
+  void runNextTick();
 }

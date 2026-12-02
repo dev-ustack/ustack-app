@@ -87,6 +87,9 @@ function Auth() {
           <div className="flex items-center gap-3 mt-8">
             <Logo size={36} showText />
           </div>
+          <p className="mt-2 text-xs font-semibold tracking-wide text-primary">
+            USTACK. Because Money Matters.
+          </p>
 
           <AnimatePresence mode="wait">
             {step === "email" && (

@@ -35,6 +35,7 @@ export interface Vault {
   scheduled_contribution_amount_sats: string | number | null;
   scheduled_contribution_day: number | null;
   contribution_reminders_enabled: boolean;
+  price_shield_enabled: boolean;
   status: string;
   streak_days: number;
   last_deposit_at: string | null;
@@ -84,6 +85,7 @@ export const createVault = createServerFn({ method: "POST" })
     scheduledContributionAmountSats: z.number().int().positive().optional(),
     scheduledContributionDay: z.number().int().min(0).max(31).optional(),
     contributionRemindersEnabled: z.boolean().optional(),
+    priceShieldEnabled: z.boolean().optional(),
   }))
   .handler(async ({ data }) => {
     const payload = await verifyToken(data.token);
@@ -112,9 +114,9 @@ export const createVault = createServerFn({ method: "POST" })
          user_id, name, vault_type, emoji, accent, goal_sats, goal_fiat, currency,
          locked_until, commitment_months, withdrawal_penalty_pct, goal_description,
          contribution_frequency, scheduled_contribution_amount_sats,
-         scheduled_contribution_day, contribution_reminders_enabled
+         scheduled_contribution_day, contribution_reminders_enabled, price_shield_enabled
        )
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        RETURNING *`,
       [payload.sub, data.name, data.vaultType, data.emoji, data.accent, data.goalSats,
        data.goalFiat ?? null, data.currency, lockedUntil, commitmentMonths, penalty,
@@ -122,7 +124,8 @@ export const createVault = createServerFn({ method: "POST" })
        data.vaultType === "stack" ? data.contributionFrequency ?? null : null,
        data.vaultType === "stack" ? data.scheduledContributionAmountSats ?? null : null,
        data.vaultType === "stack" ? data.scheduledContributionDay ?? null : null,
-       data.vaultType === "stack" ? data.contributionRemindersEnabled ?? false : false]
+        data.vaultType === "stack" ? data.contributionRemindersEnabled ?? false : false,
+        data.priceShieldEnabled ?? false]
     );
 
     await logActivity(payload.sub, "vault_created", `Created "${data.name}" vault`,
@@ -175,6 +178,25 @@ export const updateStackVault = createServerFn({ method: "POST" })
     );
     if (!updated) throw new Error("Stack Vault not found");
     return normalizeVault(updated);
+  });
+
+export const updateVaultPriceShield = createServerFn({ method: "POST" })
+  .inputValidator(z.object({
+    token: z.string(),
+    vaultId: z.string().uuid(),
+    enabled: z.boolean(),
+  }))
+  .handler(async ({ data }) => {
+    const payload = await verifyToken(data.token);
+    if (!payload) throw new Error("Unauthorized");
+    const vault = await queryOne<{ id: string; price_shield_enabled: boolean }>(
+      `UPDATE vaults SET price_shield_enabled=$1,updated_at=NOW()
+       WHERE id=$2 AND user_id=$3 AND status='active'
+       RETURNING id,price_shield_enabled`,
+      [data.enabled, data.vaultId, payload.sub],
+    );
+    if (!vault) throw new Error("Vault not found");
+    return { ok: true, priceShieldEnabled: vault.price_shield_enabled };
   });
 
 export const getStackContributionHistory = createServerFn({ method: "POST" })
@@ -321,6 +343,7 @@ function normalizeVault(v: Vault) {
     commitmentMonths: v.commitment_months == null ? null : Number(v.commitment_months),
     goalDescription: v.goal_description ?? "",
     contributionFrequency: v.contribution_frequency ?? null,
+    priceShieldEnabled: v.price_shield_enabled ?? false,
     scheduledContributionAmountSats: v.scheduled_contribution_amount_sats == null
       ? null
       : Number(v.scheduled_contribution_amount_sats),

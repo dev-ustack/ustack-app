@@ -27,7 +27,6 @@ export default function ProfileScreen() {
   const [biometricLoading, setBiometricLoading] = useState(false);
 
   const { data: security } = useQuery({ queryKey: ['/security'], queryFn: api.security });
-  const { data: priceProtection } = useQuery({ queryKey: ['/price-protection'], queryFn: api.priceProtection });
 
   useEffect(() => {
     (async () => {
@@ -49,12 +48,6 @@ export default function ProfileScreen() {
       setPinInput('');
     },
     onError: (e: Error) => setPinError(e.message),
-  });
-
-  const togglePPMutation = useMutation({
-    mutationFn: (enabled: boolean) =>
-      api.updatePriceProtection(enabled, priceProtection?.threshold_pct ?? 5),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['/price-protection'] }),
   });
 
   async function handleToggleBiometric(value: boolean) {
@@ -236,19 +229,9 @@ export default function ProfileScreen() {
             <Ionicons name="shield-checkmark-outline" size={20} color={Colors.accent} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.settingLabel}>Price Protection</Text>
-            <Text style={styles.settingDesc}>
-              {priceProtection?.enabled
-                ? `Auto-shield activated — ${priceProtection.threshold_pct}% threshold`
-                : 'Auto-protect savings when BTC drops'}
-            </Text>
+            <Text style={styles.settingLabel}>PriceShield alerts</Text>
+            <Text style={styles.settingDesc}>Enable alerts from each Vault. PriceShield never converts funds automatically.</Text>
           </View>
-          <Switch
-            value={priceProtection?.enabled ?? false}
-            onValueChange={(v) => togglePPMutation.mutate(v)}
-            trackColor={{ false: Colors.muted, true: Colors.accent + '66' }}
-            thumbColor={priceProtection?.enabled ? Colors.accent : Colors.mutedForeground}
-          />
         </View>
       </View>
 

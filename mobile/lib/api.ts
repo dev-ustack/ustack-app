@@ -90,6 +90,10 @@ export const api = {
   vault: (id: string) => apiRequest<Vault>(`/vaults/${id}`),
   createVault: (data: CreateVaultInput) =>
     apiRequest<Vault>('/vaults', { method: 'POST', body: JSON.stringify(data) }),
+  updateVaultPriceShield: (id: string, enabled: boolean) =>
+    apiRequest<{ ok: boolean; priceShieldEnabled: boolean }>(`/vaults/${encodeURIComponent(id)}/price-shield`, {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    }),
   updateStackVault: (id: string, data: StackPlanInput) =>
     apiRequest<Vault>(`/vaults/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   depositToVault: (id: string, amountSats: number, scheduledContributionId?: string) =>
@@ -118,13 +122,25 @@ export const api = {
   transactions: (limit = 30) => apiRequest<Transaction[]>(`/transactions?limit=${limit}`),
   notifications: () => apiRequest<Notif[]>('/notifications'),
   markNotificationsRead: () => apiRequest('/notifications/read', { method: 'POST' }),
+  keepBtcForPriceShieldAlert: (eventId: string, vaultId: string) =>
+    apiRequest<{ ok: boolean; fundsChanged: false }>('/price-shield/ack', {
+      method: 'POST', body: JSON.stringify({ eventId, vaultId }),
+    }),
+  recordPriceShieldAction: (eventId: string, vaultId: string, action: 'review_opened' | 'review_cancelled') =>
+    apiRequest<{ ok: boolean }>('/price-shield/action', {
+      method: 'POST', body: JSON.stringify({ eventId, vaultId, action }),
+    }),
   stackContributionHistory: (vaultId: string) =>
     apiRequest<ScheduledContribution[]>(`/stack-contributions?vaultId=${encodeURIComponent(vaultId)}`),
   skipStackContribution: (contributionId: string) =>
     apiRequest<{ ok: boolean; status: string }>(`/stack-contributions/${encodeURIComponent(contributionId)}/skip`, { method: 'POST' }),
 
   // Price
-  price: () => apiRequest<{ priceUsd: number; priceZmw: number; change30m: number }>('/price'),
+  price: () => apiRequest<{
+    priceUsd: number; priceZmw: number; change24hPct: number | null;
+    referencePriceUsd: number | null; referenceAt: string | null; cachedAt: string | null;
+    stale: boolean;
+  }>('/price'),
 
   // Security
   security: () => apiRequest<SecurityStatus>('/security'),
@@ -153,6 +169,7 @@ export interface Vault {
   goalDescription: string; contributionFrequency: 'daily' | 'weekly' | 'monthly' | null;
   scheduledContributionAmountSats: number | null; scheduledContributionDay: number | null;
   contributionRemindersEnabled: boolean; nextContributionDate: string | null;
+  priceShieldEnabled: boolean;
 }
 
 export interface CreateVaultInput {
@@ -161,6 +178,7 @@ export interface CreateVaultInput {
   goalDescription?: string; contributionFrequency?: 'daily' | 'weekly' | 'monthly';
   scheduledContributionAmountSats?: number; scheduledContributionDay?: number;
   contributionRemindersEnabled?: boolean;
+  priceShieldEnabled?: boolean;
 }
 
 export interface StackPlanInput {
@@ -195,7 +213,10 @@ export interface Transaction {
 
 export interface Notif {
   id: string; kind: string; title: string; body: string; unread: boolean; when: string;
-  data?: { type?: string; scheduledContributionId?: string; vaultId?: string; amountSats?: number };
+  data?: {
+    type?: string; scheduledContributionId?: string; vaultId?: string; amountSats?: number;
+    eventId?: string; valueZmw?: number; change24hPct?: number;
+  };
   contributionStatus?: 'pending' | 'completed' | 'skipped' | 'failed' | null;
   contributionActionable?: boolean;
 }

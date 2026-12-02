@@ -141,7 +141,9 @@ export default function HomeScreen() {
         <PriceCard
           priceUsd={price?.priceUsd ?? 0}
           priceZmw={price?.priceZmw ?? 0}
-          change30m={price?.change30m ?? 0}
+          change24hPct={price?.change24hPct ?? null}
+          updatedAt={price?.cachedAt ?? null}
+          stale={price?.stale ?? true}
         />
 
         {/* Wallet balance card */}

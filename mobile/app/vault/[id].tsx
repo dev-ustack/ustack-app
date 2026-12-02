@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator, Alert, Modal } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +12,7 @@ import { calculateHodlTapOut, formatPenaltyPct } from '@/lib/hodlPenalty';
 
 export default function VaultDetailScreen() {
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, priceShieldEventId } = useLocalSearchParams<{ id: string; priceShieldEventId?: string }>();
   const qc = useQueryClient();
 
   const [depositSats, setDepositSats] = useState('');
@@ -34,6 +34,13 @@ export default function VaultDetailScreen() {
     queryFn: () => api.vault(id!),
     enabled: !!id,
   });
+
+  useFocusEffect(useCallback(() => {
+    if (!id || !priceShieldEventId) return;
+    return () => {
+      void api.recordPriceShieldAction(priceShieldEventId, id, 'review_cancelled').catch(() => {});
+    };
+  }, [id, priceShieldEventId]));
 
   const { data: price } = useQuery({ queryKey: ['/price'], queryFn: api.price });
   const { data: wallet } = useQuery({ queryKey: ['/wallet'], queryFn: api.wallet });
@@ -67,6 +74,15 @@ export default function VaultDetailScreen() {
       setShowEditPlan(false);
     },
     onError: (e: Error) => Alert.alert('Unable to update Stack', e.message),
+  });
+
+  const priceShieldMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.updateVaultPriceShield(id!, enabled),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/vaults'] });
+      qc.invalidateQueries({ queryKey: ['/vaults', id] });
+    },
+    onError: (e: Error) => Alert.alert('Unable to update PriceShield', e.message),
   });
 
   const depositMutation = useMutation({
@@ -262,6 +278,37 @@ export default function VaultDetailScreen() {
               </Text>
             </View>
           )}
+
+          <View style={styles.planCard}>
+            <View style={styles.planHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.planTitle}>PriceShield alerts</Text>
+                <Text style={styles.planDescription}>Shared rolling 24-hour BTC/USD movement. Alerts only.</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.editPlanBtn}
+                disabled={priceShieldMutation.isPending}
+                onPress={() => priceShieldMutation.mutate(!(vault.priceShieldEnabled ?? false))}
+              >
+                <Text style={styles.editPlanText}>
+                  {priceShieldMutation.isPending ? 'Saving…' : (vault.priceShieldEnabled ? 'On' : 'Off')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <CalculationRow label="Current BTC balance" value={fmtSats(vault.currentSats)} />
+            <CalculationRow
+              label="Current BTC exposure"
+              value={price?.priceZmw ? `K${(vault.currentSats * price.priceZmw / 100_000_000).toFixed(2)}` : 'Price unavailable'}
+            />
+            <Text style={styles.planNote}>
+              No automatic conversion or fund movement. Per-vault swaps are not available because vault accounting is BTC-only and Blink settlement uses shared treasury wallets.
+            </Text>
+            {price?.stale && (
+              <Text style={[styles.planNote, { color: Colors.destructive, marginTop: 8 }]}>
+                BTC price data is stale. This uses the last known rate; stale data cannot trigger new PriceShield events.
+              </Text>
+            )}
+          </View>
 
           {/* Actions */}
           <View style={styles.actionRow}>

@@ -10,9 +10,9 @@ const iconMap: Record<string, typeof Flame> = {
   login: ShieldCheck,
 };
 const colorMap: Record<string, string> = {
-  deposit: "oklch(0.73 0.19 55)", milestone: "oklch(0.86 0.13 160)", streak: "oklch(0.74 0.18 55)",
-  protection: "oklch(0.82 0.17 140)", withdraw: "oklch(0.82 0.17 140)", vault: "oklch(0.73 0.19 55)",
-  vault_deposit: "oklch(0.73 0.19 55)", vault_withdraw: "oklch(0.82 0.17 140)",
+  deposit: "var(--primary)", milestone: "oklch(0.86 0.13 160)", streak: "var(--primary)",
+  protection: "var(--primary)", withdraw: "oklch(0.82 0.17 140)", vault: "var(--primary)",
+  vault_deposit: "var(--primary)", vault_withdraw: "oklch(0.82 0.17 140)",
   vault_created: "oklch(0.86 0.13 160)", login: "oklch(0.82 0.17 140)",
 };
 
@@ -81,7 +81,7 @@ export function ActivityScreen() {
           <AnimatePresence>
             {filtered.map((a, i) => {
               const Icon = iconMap[a.kind] ?? Flame;
-              const color = colorMap[a.kind] ?? "oklch(0.73 0.19 55)";
+              const color = colorMap[a.kind] ?? "var(--primary)";
               const isOpen = expanded === a.id;
               return (
                 <motion.div

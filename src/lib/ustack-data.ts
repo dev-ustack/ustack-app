@@ -27,6 +27,7 @@ export interface Vault {
   scheduledContributionDay?: number | null;
   contributionRemindersEnabled?: boolean;
   nextContributionDate?: string | null;
+  priceShieldEnabled?: boolean;
 }
 
 export interface Activity {
@@ -39,7 +40,7 @@ export interface Activity {
 
 export interface Notif {
   id: string;
-  kind: "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder";
+  kind: "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder" | "price_shield";
   title: string;
   body: string;
   when: string;
@@ -49,6 +50,9 @@ export interface Notif {
     scheduledContributionId?: string;
     vaultId?: string;
     amountSats?: number;
+    eventId?: string;
+    valueZmw?: number;
+    change24hPct?: number;
   };
   contributionStatus?: "pending" | "completed" | "skipped" | "failed" | null;
   contributionActionable?: boolean;

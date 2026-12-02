@@ -24,6 +24,8 @@ import {
   getNextStackContributionDate,
   type StackContributionFrequency,
 } from "../stack-schedule";
+import { acknowledgePriceShieldAlert, recordPriceShieldUserAction } from "./price-shield.server";
+import { isBtcPriceStale } from "../price-shield-math";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -101,6 +103,7 @@ function normalizeVault(v: Record<string, unknown>) {
       scheduledContributionDay: v.scheduled_contribution_day == null
         ? null
         : Number(v.scheduled_contribution_day),
+      priceShieldEnabled: Boolean(v.price_shield_enabled),
       contributionRemindersEnabled: Boolean(v.contribution_reminders_enabled),
       nextContributionDate: v.contribution_frequency
         ? getNextStackContributionDate(
@@ -314,12 +317,13 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
         currency = "ZMW", lockMonths = 0, goalDescription = "",
         contributionFrequency, scheduledContributionAmountSats,
         scheduledContributionDay, contributionRemindersEnabled = false,
+        priceShieldEnabled = false,
       } = body as {
         name: string; vaultType: string; emoji?: string; accent?: string;
         goalSats: number; goalFiat?: number; currency?: string; lockMonths?: number;
         goalDescription?: string; contributionFrequency?: StackContributionFrequency;
         scheduledContributionAmountSats?: number; scheduledContributionDay?: number;
-        contributionRemindersEnabled?: boolean;
+        contributionRemindersEnabled?: boolean; priceShieldEnabled?: boolean;
       };
       if (!name || !vaultType || !goalSats) return err("name, vaultType, goalSats required");
       if (vaultType !== "stack" && vaultType !== "hodl") return err("Invalid vaultType");
@@ -348,9 +352,9 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
            user_id,name,vault_type,emoji,accent,goal_sats,goal_fiat,currency,
            locked_until,commitment_months,withdrawal_penalty_pct,goal_description,
            contribution_frequency,scheduled_contribution_amount_sats,
-           scheduled_contribution_day,contribution_reminders_enabled
+           scheduled_contribution_day,contribution_reminders_enabled,price_shield_enabled
          )
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
          RETURNING *`,
         [
           payload.sub, name, vaultType, emoji, accent, goalSats, goalFiat ?? null,
@@ -359,12 +363,29 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
           vaultType === "stack" ? contributionFrequency ?? null : null,
           vaultType === "stack" ? scheduledContributionAmountSats ?? null : null,
           vaultType === "stack" ? scheduledContributionDay ?? null : null,
-          vaultType === "stack" ? contributionRemindersEnabled : false,
+           vaultType === "stack" ? contributionRemindersEnabled : false,
+           !!priceShieldEnabled,
         ]
       );
       await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'vault_created',$2,$3)`,
         [payload.sub, `Created "${name}" vault`, `${vaultType} Vault`]);
       return json(normalizeVault(vault as Record<string, unknown>));
+    }
+
+    const vaultShieldPath = path.match(/^\/vaults\/([^/]+)\/price-shield$/);
+    if (vaultShieldPath && method === "PUT") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const { enabled } = await bodyJson(request) as { enabled?: boolean };
+      if (typeof enabled !== "boolean") return err("enabled must be a boolean", 400);
+      const updated = await queryOne<{ price_shield_enabled: boolean }>(
+        `UPDATE vaults SET price_shield_enabled=$1,updated_at=NOW()
+         WHERE id=$2 AND user_id=$3 AND status='active'
+         RETURNING price_shield_enabled`,
+        [enabled, vaultShieldPath[1], payload.sub],
+      );
+      if (!updated) return err("Vault not found", 404);
+      return json({ ok: true, priceShieldEnabled: updated.price_shield_enabled });
     }
 
     const vaultSingle = path.match(/^\/vaults\/([^/]+)$/);
@@ -747,18 +768,61 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       return json({ ok: true });
     }
 
+    if (path === "/price-shield/ack" && method === "POST") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const { eventId, vaultId } = await bodyJson(request) as { eventId?: string; vaultId?: string };
+      if (!eventId || !vaultId) return err("eventId and vaultId required", 400);
+      const acknowledged = await acknowledgePriceShieldAlert(payload.sub, eventId, vaultId);
+      if (!acknowledged) return err("PriceShield alert not found", 404);
+      await execute(
+        `UPDATE notifications SET unread=FALSE
+         WHERE user_id=$1 AND data->>'eventId'=$2 AND data->>'vaultId'=$3`,
+        [payload.sub, eventId, vaultId],
+      );
+      return json({ ok: true, fundsChanged: false });
+    }
+
+    if (path === "/price-shield/action" && method === "POST") {
+      const payload = await getPayload(request);
+      if (!payload) return err("Unauthorized", 401);
+      const { eventId, vaultId, action } = await bodyJson(request) as {
+        eventId?: string; vaultId?: string; action?: string;
+      };
+      if (!eventId || !vaultId || (action !== "review_opened" && action !== "review_cancelled")) {
+        return err("Valid review action, eventId and vaultId required", 400);
+      }
+      const recorded = await recordPriceShieldUserAction(payload.sub, eventId, vaultId, action);
+      if (!recorded) return err("PriceShield review action is no longer available", 404);
+      return json({ ok: true });
+    }
+
     // ── Price ────────────────────────────────────────────────────────────────────
 
     if (path === "/price" && method === "GET") {
-      const price = await queryOne<{ price_usd: number; price_zmw: number; fetched_at: string }>(
-        `SELECT price_usd,price_zmw,fetched_at FROM btc_prices ORDER BY fetched_at DESC LIMIT 1`
+      const price = await queryOne<{
+        price_usd: number | string; price_zmw: number | string;
+        change_24h_pct: number | string | null; reference_price_usd: number | string | null;
+        reference_at: string | Date | null; fetched_at: string | Date;
+        last_price_error_at: string | Date | null;
+      }>(
+        `SELECT p.price_usd,p.price_zmw,p.change_24h_pct,p.reference_price_usd,
+                p.reference_at,p.fetched_at,c.last_price_error_at
+         FROM btc_prices p LEFT JOIN price_shield_config c ON c.id=1
+         ORDER BY p.fetched_at DESC LIMIT 1`
       );
-      if (!price) return json({ priceUsd: 0, priceZmw: 0, change30m: 0 });
-      const old30m = await queryOne<{ price_usd: number }>(
-        `SELECT price_usd FROM btc_prices WHERE fetched_at <= NOW()-INTERVAL '30 minutes' ORDER BY fetched_at DESC LIMIT 1`
-      );
-      const change30m = old30m ? ((Number(price.price_usd) - Number(old30m.price_usd)) / Number(old30m.price_usd)) * 100 : 0;
-      return json({ priceUsd: Number(price.price_usd), priceZmw: Number(price.price_zmw), change30m: parseFloat(change30m.toFixed(2)), cachedAt: price.fetched_at });
+      if (!price) {
+        return json({ priceUsd: 0, priceZmw: 0, change24hPct: null, referencePriceUsd: null, referenceAt: null, cachedAt: null, stale: true });
+      }
+      return json({
+        priceUsd: Number(price.price_usd),
+        priceZmw: Number(price.price_zmw),
+        change24hPct: price.change_24h_pct == null ? null : Number(price.change_24h_pct),
+        referencePriceUsd: price.reference_price_usd == null ? null : Number(price.reference_price_usd),
+        referenceAt: price.reference_at,
+        cachedAt: price.fetched_at,
+        stale: Boolean(price.last_price_error_at) || isBtcPriceStale(price.fetched_at),
+      });
     }
 
     // ── Security ──────────────────────────────────────────────────────────────────

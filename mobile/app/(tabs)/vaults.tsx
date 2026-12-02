@@ -39,12 +39,14 @@ export default function VaultsScreen() {
   const [scheduledAmount, setScheduledAmount] = useState('10000');
   const [scheduledDay, setScheduledDay] = useState(1);
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [priceShieldEnabled, setPriceShieldEnabled] = useState(false);
   const [lockMonths, setLockMonths] = useState(6);
   const [error, setError] = useState('');
 
   const createMutation = useMutation({
     mutationFn: () => api.createVault({
       name, emoji, accent, vaultType,
+      priceShieldEnabled,
       goalSats: parseInt(goalSats.replace(/,/g, '')) || 0,
       lockMonths: vaultType === 'hodl' ? lockMonths : 0,
       currency: 'ZMW',
@@ -68,7 +70,7 @@ export default function VaultsScreen() {
     setName(''); setEmoji('💰'); setAccent('btc');
     setVaultType('stack'); setGoalSats(''); setLockMonths(6); setError('');
     setGoalDescription(''); setFrequency('weekly'); setScheduledAmount('10000');
-    setScheduledDay(1); setRemindersEnabled(true);
+    setScheduledDay(1); setRemindersEnabled(true); setPriceShieldEnabled(false);
   }
 
   function handleCreate() {
@@ -295,6 +297,23 @@ export default function VaultsScreen() {
                   <Text style={styles.durationHint}>Tap out is available before maturity with a time-based penalty.</Text>
                 </>
               )}
+
+              <TouchableOpacity
+                style={styles.reminderToggle}
+                onPress={() => setPriceShieldEnabled(enabled => !enabled)}
+              >
+                <Ionicons
+                  name={priceShieldEnabled ? 'checkbox' : 'square-outline'}
+                  size={21}
+                  color={priceShieldEnabled ? Colors.primary : Colors.mutedForeground}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.reminderToggleText}>Enable PriceShield alerts</Text>
+                  <Text style={styles.planNote}>
+                    Shared rolling 24-hour BTC/USD alerts only. Never converts or moves funds.
+                  </Text>
+                </View>
+              </TouchableOpacity>
 
               {error ? <Text style={styles.error}>{error}</Text> : null}
             </ScrollView>

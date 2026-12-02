@@ -2,12 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { query, execute } from "../db/index.server";
 import { verifyToken } from "../auth.server";
+import { acknowledgePriceShieldAlert, recordPriceShieldUserAction } from "./price-shield.server";
 
 type StackNotificationData = {
   type?: string;
   scheduledContributionId?: string;
   vaultId?: string;
   amountSats?: number;
+  eventId?: string;
+  valueZmw?: number;
+  change24hPct?: number;
 };
 
 export const getActivity = createServerFn({ method: "POST" })
@@ -58,7 +62,7 @@ export const getNotifications = createServerFn({ method: "POST" })
 
     return rows.map((r) => ({
       id: r.id,
-      kind: r.kind as "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder",
+      kind: r.kind as "milestone" | "deposit" | "protection" | "summary" | "warning" | "stack_reminder" | "price_shield",
       title: r.title,
       body: r.body,
       when: timeAgo(new Date(r.created_at)),
@@ -75,6 +79,42 @@ export const markNotificationsRead = createServerFn({ method: "POST" })
     const payload = await verifyToken(data.token);
     if (!payload) throw new Error("Unauthorized");
     await execute(`UPDATE notifications SET unread=false WHERE user_id=$1`, [payload.sub]);
+    return { ok: true };
+  });
+
+export const keepBitcoinForPriceShieldAlert = createServerFn({ method: "POST" })
+  .inputValidator(z.object({
+    token: z.string(),
+    eventId: z.string().uuid(),
+    vaultId: z.string().uuid(),
+  }))
+  .handler(async ({ data }) => {
+    const payload = await verifyToken(data.token);
+    if (!payload) throw new Error("Unauthorized");
+    const acknowledged = await acknowledgePriceShieldAlert(payload.sub, data.eventId, data.vaultId);
+    if (!acknowledged) throw new Error("PriceShield alert not found");
+    await execute(
+      `UPDATE notifications SET unread=FALSE
+       WHERE user_id=$1 AND data->>'eventId'=$2 AND data->>'vaultId'=$3`,
+      [payload.sub, data.eventId, data.vaultId],
+    );
+    return { ok: true, fundsChanged: false };
+  });
+
+export const recordPriceShieldAction = createServerFn({ method: "POST" })
+  .inputValidator(z.object({
+    token: z.string(),
+    eventId: z.string().uuid(),
+    vaultId: z.string().uuid(),
+    action: z.enum(["review_opened", "review_cancelled"]),
+  }))
+  .handler(async ({ data }) => {
+    const payload = await verifyToken(data.token);
+    if (!payload) throw new Error("Unauthorized");
+    const recorded = await recordPriceShieldUserAction(
+      payload.sub, data.eventId, data.vaultId, data.action,
+    );
+    if (!recorded) throw new Error("PriceShield review action is no longer available");
     return { ok: true };
   });
 

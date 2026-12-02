@@ -5,7 +5,7 @@ import { tips, fmtSats } from "@/lib/ustack-data";
 
 const slideIn = {
   initial: { x: "100%", opacity: 0 },
-  animate: { x: 0, opacity: 1, transition: { type: "spring", stiffness: 320, damping: 32 } },
+  animate: { x: 0, opacity: 1, transition: { type: "spring" as const, stiffness: 320, damping: 32 } },
   exit: { x: "100%", opacity: 0, transition: { duration: 0.2 } },
 };
 
@@ -68,18 +68,14 @@ export function AllHistoryPage({ transactions, onBack }: { transactions: Transac
   );
 }
 
-const ALL_SNAPSHOTS = [
-  { label: "7d ago",   change: -3.1 },
-  { label: "14d ago",  change: -6.4 },
-  { label: "30d ago",  change: -11.2 },
-  { label: "90d ago",  change: -22.4 },
-  { label: "180d ago", change: -31.7 },
-  { label: "1yr ago",  change: -44.2 },
-];
-
-export function AllPricePage({ btcPrice, onBack }: { btcPrice: { priceUsd: number; priceZmw: number } | undefined; onBack: () => void }) {
+export function AllPricePage({ btcPrice, onBack }: { btcPrice: { priceUsd: number; priceZmw: number; change24hPct?: number | null; referencePriceUsd?: number | null; cachedAt?: string | null; stale?: boolean } | undefined; onBack: () => void }) {
   const priceUsd = btcPrice?.priceUsd ?? 0;
   const priceZmw = btcPrice?.priceZmw ?? 0;
+  const change = btcPrice?.change24hPct ?? null;
+  const color = change == null || Math.abs(change) < 0.05
+    ? "oklch(0.72 0.02 260)"
+    : change > 0 ? "oklch(0.78 0.14 170)" : "oklch(0.68 0.22 10)";
+  const updatedAt = btcPrice?.cachedAt ? new Date(btcPrice.cachedAt) : null;
   return (
     <PageWrapper title="Price Movements" onBack={onBack}>
       <div className="rounded-xl bg-card/60 p-4 flex items-center justify-between gap-3 mb-1">
@@ -88,11 +84,11 @@ export function AllPricePage({ btcPrice, onBack }: { btcPrice: { priceUsd: numbe
           <div className="text-2xl font-bold tabular-nums">{priceUsd > 0 ? `$${priceUsd.toLocaleString()}` : "—"}</div>
           {priceZmw > 0 && <div className="text-xs text-muted-foreground mt-0.5">≈ K{Math.round(priceZmw).toLocaleString()} ZMW</div>}
           <div className="flex items-center gap-1.5 mt-2">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-70" style={{ background: "oklch(0.82 0.17 140)" }} />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full" style={{ background: "oklch(0.82 0.17 140)" }} />
+            <span className="text-[10px] text-muted-foreground">
+              {updatedAt && Number.isFinite(updatedAt.getTime())
+                ? `${btcPrice?.stale ? "Stale data · last updated" : "Updated"} ${updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+                : "Waiting for Blink price data"}
             </span>
-            <span className="text-[10px] text-muted-foreground">Live · updates every 60s</span>
           </div>
         </div>
         <div className="shrink-0 w-20 h-20 rounded-full border-2 border-primary/30 bg-primary/10 flex flex-col items-center justify-center text-center gap-0.5">
@@ -103,27 +99,19 @@ export function AllPricePage({ btcPrice, onBack }: { btcPrice: { priceUsd: numbe
           <div className="text-[8px] text-muted-foreground/70 leading-none">sats</div>
         </div>
       </div>
-      <div className="text-[10px] text-muted-foreground px-0.5 mb-1">Change vs today</div>
-      {ALL_SNAPSHOTS.map((s) => {
-        const pastPrice = priceUsd > 0 ? Math.round(priceUsd / (1 - s.change / 100)) : 0;
-        const up = s.change >= 0;
-        return (
-          <div key={s.label} className="rounded-xl bg-card/60 px-3 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {up
-                ? <TrendingUp className="w-3.5 h-3.5" style={{ color: "oklch(0.78 0.14 170)" }} />
-                : <TrendingDown className="w-3.5 h-3.5" style={{ color: "oklch(0.68 0.22 10)" }} />}
-              <span className="text-xs text-muted-foreground">{s.label}</span>
-            </div>
-            <div className="text-right">
-              <div className="text-xs font-semibold tabular-nums">{pastPrice > 0 ? `$${pastPrice.toLocaleString()}` : "—"}</div>
-              <div className="text-[10px] tabular-nums" style={{ color: up ? "oklch(0.78 0.14 170)" : "oklch(0.68 0.22 10)" }}>
-                {s.change > 0 ? "+" : ""}{s.change.toFixed(1)}% then
-              </div>
-            </div>
+      <div className="rounded-xl bg-card/60 p-4 flex items-center justify-between">
+        <div>
+          <div className="text-xs text-muted-foreground">BTC/USD · rolling 24 hours</div>
+          <div className="text-sm mt-1">
+            {btcPrice?.referencePriceUsd
+              ? `Reference $${btcPrice.referencePriceUsd.toLocaleString()}`
+              : "Waiting for a 24-hour reference"}
           </div>
-        );
-      })}
+        </div>
+        <div className="font-semibold tabular-nums" style={{ color }}>
+          {change == null ? "—" : `${change > 0 ? "+" : ""}${change.toFixed(2)}%`}
+        </div>
+      </div>
     </PageWrapper>
   );
 }
@@ -132,7 +120,7 @@ const ALL_UPDATES = [
   { date: "Jun 29, 2026", title: "New tabs on home screen", body: "History, Price moves, and Updates tabs added to the home screen for a richer experience." },
   { date: "Jun 28, 2026", title: "PIN improvements", body: "Backspace and Enter buttons added to the PIN pad. App unlock no longer creates false security events." },
   { date: "Jun 27, 2026", title: "Growth tracker", body: "The home screen now shows real growth — your total sats vs what you deposited, so you can see your Bitcoin working." },
-  { date: "Jun 25, 2026", title: "Price Protection active", body: "Automatic BTC price monitoring is live. If BTC drops 2%, your sats are shielded to USD automatically." },
+  { date: "Dec 2, 2026", title: "PriceShield V1", body: "PriceShield alerts you to sharp Bitcoin price moves. It never moves or converts your funds automatically." },
   { date: "Jun 20, 2026", title: "Vault streaks", body: "Consecutive deposit streaks are now tracked per vault. Build your habit and watch the streak grow." },
   { date: "Jun 15, 2026", title: "Currency toggle", body: "Switch between sats, BTC, and ZMW display anytime from settings. Your balance, your format." },
   { date: "Jun 12, 2026", title: "Lightning deposits", body: "Instant deposits via the Lightning Network are now available. Deposit sats in seconds for near-zero fees." },

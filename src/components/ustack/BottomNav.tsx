@@ -28,11 +28,11 @@ function NavBtn({ id, Icon, label, active, onClick }: { id: Tab; Icon: typeof Ho
       )}
       <Icon
         className="relative h-5 w-5"
-        style={{ color: active ? "oklch(0.82 0.17 140)" : "oklch(0.55 0.012 255)" }}
+        style={{ color: active ? "var(--primary)" : "oklch(0.55 0.012 255)" }}
       />
       <span
         className="relative mt-0.5 font-semibold"
-        style={{ color: active ? "oklch(0.82 0.17 140)" : "oklch(0.52 0.012 255)" }}
+        style={{ color: active ? "var(--primary)" : "oklch(0.52 0.012 255)" }}
       >
         {label}
       </span>

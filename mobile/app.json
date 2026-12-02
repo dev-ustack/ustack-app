@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "scheme": "ustack",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0E1117",
+    "backgroundColor": "#102040",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "app.ustack.bitcoin",
@@ -41,7 +41,7 @@
         {
           "image": "./assets/ustack-mark.png",
           "imageWidth": 112,
-          "backgroundColor": "#0E1117",
+          "backgroundColor": "#102040",
           "resizeMode": "contain"
         }
       ],
@@ -54,7 +54,7 @@
       [
         "expo-notifications",
         {
-          "color": "#E8921A",
+          "color": "#F36C00",
           "defaultChannel": "default",
           "enableBackgroundRemoteNotifications": false
         }

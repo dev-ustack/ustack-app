@@ -115,7 +115,11 @@ export async function getScheduledContributions(
   );
 }
 
-async function sendExpoPush(token: string, title: string, body: string, data: object) {
+export async function sendExpoPush(token: string, title: string, body: string, data: object): Promise<{
+  accepted: boolean;
+  httpStatus?: number;
+  error?: string;
+}> {
   try {
     const response = await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
@@ -132,11 +136,19 @@ async function sendExpoPush(token: string, title: string, body: string, data: ob
         priority: "high",
       }),
     });
-    if (!response.ok) {
-      console.warn(`[stack-reminders] Expo push returned HTTP ${response.status}`);
-    }
+    const result = await response.json().catch(() => null) as {
+      data?: { status?: string; message?: string; details?: { error?: string } }[];
+    } | null;
+    const ticket = result?.data?.[0];
+    const accepted = response.ok && ticket?.status === "ok";
+    return {
+      accepted,
+      httpStatus: response.status,
+      ...(!accepted ? { error: ticket?.details?.error ?? ticket?.message ?? `Expo HTTP ${response.status}` } : {}),
+    };
   } catch (error) {
-    console.warn("[stack-reminders] Push delivery failed; in-app reminder is retained:", error);
+    console.warn("[push] Delivery failed; in-app notification is retained:", error);
+    return { accepted: false, error: error instanceof Error ? error.message : "Push request failed" };
   }
 }
 

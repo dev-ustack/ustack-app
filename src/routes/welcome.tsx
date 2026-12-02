@@ -25,6 +25,9 @@ function Welcome() {
           className="flex flex-col items-center"
         >
           <Logo size={48} showText />
+          <p className="mt-3 text-xs font-semibold tracking-wide text-primary">
+            USTACK. Because Money Matters.
+          </p>
         </motion.div>
 
         <div className="flex flex-col items-center text-center px-2">

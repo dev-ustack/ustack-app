@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator } from 'react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +36,28 @@ export default function ActivityScreen() {
       qc.invalidateQueries({ queryKey: ['/notifications'] });
       qc.invalidateQueries({ queryKey: ['/stack-contributions'] });
     },
+  });
+
+  const keepBtcMutation = useMutation({
+    mutationFn: (alert: { eventId: string; vaultId: string }) =>
+      api.keepBtcForPriceShieldAlert(alert.eventId, alert.vaultId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['/notifications'] });
+      Alert.alert('BTC kept', 'Funds unchanged. PriceShield stays enabled for future events.');
+    },
+    onError: (e: Error) => Alert.alert('Unable to acknowledge alert', e.message),
+  });
+
+  const reviewPriceShieldMutation = useMutation({
+    mutationFn: (alert: { eventId: string; vaultId: string }) =>
+      api.recordPriceShieldAction(alert.eventId, alert.vaultId, 'review_opened'),
+    onSuccess: (_result, alert) => {
+      router.push({
+        pathname: '/vault/[id]',
+        params: { id: alert.vaultId, priceShieldEventId: alert.eventId },
+      });
+    },
+    onError: (e: Error) => Alert.alert('Unable to open alert review', e.message),
   });
 
   const unreadCount = notifications?.filter(n => n.unread).length ?? 0;
@@ -176,6 +198,30 @@ export default function ActivityScreen() {
                           {n.contributionStatus ? `Contribution ${n.contributionStatus}` : 'Reminder unavailable'}
                         </Text>
                       )
+                    )}
+                    {n.kind === 'price_shield' && n.data?.eventId && n.data?.vaultId && (
+                      <View style={styles.reminderActions}>
+                        <TouchableOpacity
+                          style={styles.reminderPrimary}
+                          disabled={reviewPriceShieldMutation.isPending}
+                          onPress={() => reviewPriceShieldMutation.mutate({
+                            eventId: n.data!.eventId!,
+                            vaultId: n.data!.vaultId!,
+                          })}
+                        >
+                          <Text style={styles.reminderPrimaryText}>Review Swap</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.reminderSecondary}
+                          disabled={keepBtcMutation.isPending}
+                          onPress={() => keepBtcMutation.mutate({
+                            eventId: n.data!.eventId!,
+                            vaultId: n.data!.vaultId!,
+                          })}
+                        >
+                          <Text style={styles.reminderSecondaryText}>Keep BTC</Text>
+                        </TouchableOpacity>
+                      </View>
                     )}
                     {i < notifications.length - 1 && <View style={styles.divider} />}
                   </View>

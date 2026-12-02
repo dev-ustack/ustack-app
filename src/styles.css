@@ -47,39 +47,39 @@
 :root {
   --radius: 1rem;
 
-  --background: oklch(0.28 0.015 268);
-  --foreground: oklch(0.97 0.005 250);
-  --card: oklch(0.33 0.016 268);
-  --card-foreground: oklch(0.97 0.005 250);
-  --card-elev: oklch(0.38 0.017 268);
-  --popover: oklch(0.33 0.016 268);
-  --popover-foreground: oklch(0.97 0.005 250);
+  --background: #102040;
+  --foreground: #F5F7FB;
+  --card: #0B2945;
+  --card-foreground: #F5F7FB;
+  --card-elev: #173753;
+  --popover: #0B2945;
+  --popover-foreground: #F5F7FB;
 
-  --primary: oklch(0.73 0.19 55);          /* Bitcoin orange */
-  --primary-foreground: oklch(0.10 0.01 270);
-  --secondary: oklch(0.38 0.018 268);
-  --secondary-foreground: oklch(0.97 0.005 250);
-  --muted: oklch(0.35 0.014 268);
-  --muted-foreground: oklch(0.72 0.02 260);
-  --accent: oklch(0.82 0.17 140);          /* lime green */
-  --accent-foreground: oklch(0.10 0.01 270);
-  --destructive: oklch(0.65 0.22 15);      /* true red */
-  --destructive-foreground: oklch(0.97 0.005 250);
-  --border: oklch(1 0 0 / 8%);
-  --input: oklch(1 0 0 / 10%);
-  --ring: oklch(0.73 0.19 55 / 50%);
+  --primary: #F36C00;
+  --primary-foreground: #102040;
+  --secondary: #173753;
+  --secondary-foreground: #F5F7FB;
+  --muted: #16324F;
+  --muted-foreground: #B9C7D9;
+  --accent: #F57400;
+  --accent-foreground: #102040;
+  --destructive: #E5484D;
+  --destructive-foreground: #F5F7FB;
+  --border: rgb(255 255 255 / 10%);
+  --input: rgb(255 255 255 / 12%);
+  --ring: rgb(245 116 0 / 55%);
 
-  --coral: oklch(0.73 0.19 55);
-  --teal: oklch(0.82 0.17 140);
-  --mint: oklch(0.86 0.13 160);
-  --aqua: oklch(0.78 0.12 220);
-  --btc: oklch(0.74 0.18 55);
+  --coral: #F36C00;
+  --teal: #F57400;
+  --mint: #6FD37E;
+  --aqua: #F57400;
+  --btc: #F57400;
 
   --negative: oklch(0.65 0.22 15);         /* price-down red */
 
   /* Alert theme — price protection ON or BTC price low */
-  --alert-primary: oklch(0.62 0.18 240);   /* cool blue */
-  --alert-ring: oklch(0.62 0.18 240 / 45%);
+  --alert-primary: #F57400;
+  --alert-ring: rgb(245 116 0 / 45%);
 
   --shadow-soft: 0 4px 16px -4px oklch(0 0 0 / 0.35);
   --shadow-float: 0 8px 32px -8px oklch(0 0 0 / 0.45);
@@ -87,9 +87,9 @@
 
 /* ─── ALERT THEME (price protection on / BTC price low) ─────── */
 .theme-alert {
-  --primary: oklch(0.62 0.18 240);
-  --primary-foreground: oklch(0.97 0.005 250);
-  --ring: oklch(0.62 0.18 240 / 45%);
+  --primary: #F57400;
+  --primary-foreground: #102040;
+  --ring: rgb(245 116 0 / 45%);
 }
 
 /* ─── LIGHT THEME ───────────────────────────────────────────────── */
@@ -102,19 +102,19 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.14 0.01 260);
 
-  --primary: oklch(0.73 0.19 55);          /* same Bitcoin orange */
-  --primary-foreground: oklch(0.10 0.01 270);
+  --primary: #F36C00;
+  --primary-foreground: #102040;
   --secondary: oklch(0.92 0.008 260);
   --secondary-foreground: oklch(0.14 0.01 260);
   --muted: oklch(0.93 0.006 260);
   --muted-foreground: oklch(0.48 0.02 260);
-  --accent: oklch(0.82 0.17 140);
-  --accent-foreground: oklch(0.10 0.01 270);
+  --accent: #F57400;
+  --accent-foreground: #102040;
   --destructive: oklch(0.58 0.22 15);
   --destructive-foreground: oklch(0.97 0.005 250);
   --border: oklch(0 0 0 / 10%);
   --input: oklch(0 0 0 / 8%);
-  --ring: oklch(0.73 0.19 55 / 50%);
+  --ring: rgb(243 108 0 / 50%);
 
   --negative: oklch(0.55 0.22 15);
 

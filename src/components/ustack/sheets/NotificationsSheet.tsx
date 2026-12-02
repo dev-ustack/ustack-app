@@ -1,30 +1,46 @@
 import { useEffect } from "react";
 import { Sheet } from "./Sheet";
 import { Trophy, ArrowDownToLine, ShieldCheck, Sparkles, AlertTriangle, Loader2, CalendarDays } from "lucide-react";
-import { useNotifications, useMarkNotificationsRead, useSkipStackContribution } from "@/lib/hooks/useAppData";
+import {
+  useNotifications, useMarkNotificationsRead, useSkipStackContribution,
+  useKeepBtcForPriceShieldAlert, useRecordPriceShieldAction,
+} from "@/lib/hooks/useAppData";
 
 const iconMap = {
   milestone: Trophy, deposit: ArrowDownToLine, protection: ShieldCheck,
-  summary: Sparkles, warning: AlertTriangle, stack_reminder: CalendarDays,
+  summary: Sparkles, warning: AlertTriangle, stack_reminder: CalendarDays, price_shield: ShieldCheck,
 } as const;
 const colorMap: Record<string, string> = {
-  milestone: "oklch(0.86 0.13 160)", deposit: "oklch(0.73 0.19 55)", protection: "oklch(0.82 0.17 140)",
-  summary: "oklch(0.74 0.18 55)", warning: "oklch(0.73 0.19 55)",
-  stack_reminder: "oklch(0.82 0.17 140)",
+  milestone: "oklch(0.86 0.13 160)", deposit: "var(--primary)", protection: "var(--primary)",
+  summary: "var(--primary)", warning: "var(--primary)",
+  stack_reminder: "var(--primary)",
 };
 
 export function NotificationsSheet({
   open,
   onClose,
   onAddStackContribution,
+  onReviewPriceShieldVault,
 }: {
   open: boolean;
   onClose: () => void;
   onAddStackContribution: (vaultId: string, amountSats: number, contributionId: string) => void;
+  onReviewPriceShieldVault: (vaultId: string, eventId: string) => void;
 }) {
   const { data: notifications = [], isLoading } = useNotifications();
   const { mutate: markRead } = useMarkNotificationsRead();
   const skipContribution = useSkipStackContribution();
+  const keepBtc = useKeepBtcForPriceShieldAlert();
+  const recordReview = useRecordPriceShieldAction();
+
+  const openReview = async (eventId: string, vaultId: string) => {
+    try {
+      await recordReview.mutateAsync({ eventId, vaultId, action: "review_opened" });
+      onReviewPriceShieldVault(vaultId, eventId);
+    } catch {
+      // The error is displayed with this alert's actions.
+    }
+  };
 
   useEffect(() => {
     if (open) {
@@ -45,7 +61,7 @@ export function NotificationsSheet({
         <div className="flex flex-col gap-2">
           {notifications.map((n) => {
             const Icon = iconMap[n.kind as keyof typeof iconMap] ?? Sparkles;
-            const color = colorMap[n.kind] ?? "oklch(0.73 0.19 55)";
+            const color = colorMap[n.kind] ?? "var(--primary)";
             return (
               <div key={n.id} className="rounded-2xl bg-card/60 p-4 flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-card border border-white/8 flex items-center justify-center shrink-0" style={{ color }}>
@@ -56,7 +72,7 @@ export function NotificationsSheet({
                     <div className="text-sm font-semibold">{n.title}</div>
                     {n.unread && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
                   </div>
-                  <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.body}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 leading-relaxed whitespace-pre-line">{n.body}</div>
                   {n.kind === "stack_reminder" && n.data?.scheduledContributionId && (
                     n.contributionActionable ? (
                       <div className="mt-3 flex flex-wrap gap-2">
@@ -93,6 +109,36 @@ export function NotificationsSheet({
                         {n.contributionStatus ? `Contribution ${n.contributionStatus}` : "Reminder unavailable"}
                       </div>
                     )
+                  )}
+                  {n.kind === "price_shield" && n.data?.eventId && n.data?.vaultId && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        onClick={() => void openReview(n.data!.eventId!, n.data!.vaultId!)}
+                        disabled={recordReview.isPending}
+                        className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"
+                      >
+                        Review Swap
+                      </button>
+                      <button
+                        onClick={() => keepBtc.mutate({ eventId: n.data!.eventId!, vaultId: n.data!.vaultId! })}
+                        disabled={keepBtc.isPending}
+                        className="rounded-lg glass px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                      >
+                        Keep BTC
+                      </button>
+                    </div>
+                  )}
+                  {n.kind === "price_shield" && recordReview.isError
+                    && recordReview.variables?.eventId === n.data?.eventId && (
+                    <p className="text-xs text-destructive mt-2">{recordReview.error.message}</p>
+                  )}
+                  {n.kind === "price_shield" && keepBtc.isSuccess
+                    && keepBtc.variables?.eventId === n.data?.eventId
+                    && keepBtc.variables?.vaultId === n.data?.vaultId && (
+                    <p className="text-xs text-muted-foreground mt-2">BTC kept. Funds unchanged; future alerts remain enabled.</p>
+                  )}
+                  {n.kind === "price_shield" && keepBtc.isError && (
+                    <p className="text-xs text-destructive mt-2">{keepBtc.error.message}</p>
                   )}
                   <div className="text-[10px] text-muted-foreground/70 mt-1">{n.when}</div>
                 </div>

@@ -6,7 +6,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 export const ACCENT_COLORS: Record<string, string> = {
-  btc:    "oklch(0.74 0.18 55)",
+  btc:    "#F57400",
   purple: "oklch(0.68 0.22 300)",
   teal:   "oklch(0.78 0.14 170)",
   blue:   "oklch(0.72 0.16 250)",

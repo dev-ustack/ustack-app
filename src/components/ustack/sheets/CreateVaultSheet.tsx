@@ -28,6 +28,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
   const [scheduledAmount, setScheduledAmount] = useState(10_000);
   const [scheduledDay, setScheduledDay] = useState(1);
   const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [priceShieldEnabled, setPriceShieldEnabled] = useState(false);
   const [lockMonths, setLockMonths] = useState(6);
   const [error, setError] = useState("");
 
@@ -39,7 +40,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
   const close = () => {
     setStep(0); setName(""); setGoal(1_000_000); setLockMonths(6);
     setGoalDescription(""); setFrequency("weekly"); setScheduledAmount(10_000);
-    setScheduledDay(1); setRemindersEnabled(true);
+    setScheduledDay(1); setRemindersEnabled(true); setPriceShieldEnabled(false);
     setIcon("Target"); setAccent("btc"); setError("");
     onClose();
   };
@@ -66,6 +67,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
         scheduledContributionAmountSats: type === "stack" ? scheduledAmount : undefined,
         scheduledContributionDay: type === "stack" && frequency !== "daily" ? scheduledDay : undefined,
         contributionRemindersEnabled: type === "stack" ? remindersEnabled : undefined,
+        priceShieldEnabled,
       });
       close();
       setTimeout(() => onDeposit(newVault), 400);
@@ -303,6 +305,20 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                   )
                 }
               </div>
+              <label className="mt-4 flex items-start gap-3 rounded-xl glass p-3 text-sm">
+                <input
+                  type="checkbox"
+                  checked={priceShieldEnabled}
+                  onChange={(e) => setPriceShieldEnabled(e.target.checked)}
+                  className="mt-0.5 accent-primary"
+                />
+                <span>
+                  <span className="font-medium">Enable PriceShield alerts</span>
+                  <span className="block text-xs text-muted-foreground mt-1">
+                    Shared rolling 24-hour BTC/USD alerts only. UStack never converts or moves funds automatically.
+                  </span>
+                </span>
+              </label>
               <div className="mt-4 rounded-xl bg-white/5 px-4 py-3 flex items-start gap-2">
                 <ShieldCheck className="w-4 h-4 text-[oklch(0.78_0.14_190)] mt-0.5 shrink-0" />
                 <p className="text-xs text-muted-foreground leading-relaxed">

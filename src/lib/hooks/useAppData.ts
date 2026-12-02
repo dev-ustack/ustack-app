@@ -7,10 +7,14 @@ import {
   depositToVault,
   withdrawFromVault,
   updateStackVault,
+  updateVaultPriceShield,
   getStackContributionHistory,
   skipStackContribution,
 } from "@/lib/api/vault.functions";
-import { getActivity, getNotifications, markNotificationsRead, getTransactions } from "@/lib/api/activity.functions";
+import {
+  getActivity, getNotifications, markNotificationsRead, getTransactions,
+  keepBitcoinForPriceShieldAlert, recordPriceShieldAction,
+} from "@/lib/api/activity.functions";
 import { getBtcPrice } from "@/lib/api/price.functions";
 import { createInvoice, sendPayment, sendOnChainPayment, estimateOnChainFee, mobileMoneySend, mobileMoneyPayout, checkMomoStatus, checkInvoiceStatus, confirmMockInvoice } from "@/lib/api/lightning.functions";
 import { updateProfile } from "@/lib/api/auth.functions";
@@ -59,6 +63,7 @@ export function useCreateVault() {
       scheduledContributionAmountSats?: number;
       scheduledContributionDay?: number;
       contributionRemindersEnabled?: boolean;
+      priceShieldEnabled?: boolean;
     }) => createVault({ data: { ...vars, token: token! } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["vaults"] }),
   });
@@ -175,6 +180,27 @@ export function useMarkNotificationsRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => markNotificationsRead({ data: { token: token! } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}
+
+export function useKeepBtcForPriceShieldAlert() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { eventId: string; vaultId: string }) =>
+      keepBitcoinForPriceShieldAlert({ data: { ...vars, token: token! } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}
+
+export function useRecordPriceShieldAction() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: {
+      eventId: string; vaultId: string; action: "review_opened" | "review_cancelled";
+    }) => recordPriceShieldAction({ data: { ...vars, token: token! } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 }
@@ -345,6 +371,19 @@ export function useUpdatePriceProtection() {
     mutationFn: (vars: { enabled: boolean; thresholdPct: number }) =>
       updatePriceProtection({ data: { ...vars, token: token! } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["priceProtection"] }),
+  });
+}
+
+export function useUpdateVaultPriceShield() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { vaultId: string; enabled: boolean }) =>
+      updateVaultPriceShield({ data: { ...vars, token: token! } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["vaults"] });
+      qc.invalidateQueries({ queryKey: ["wallet"] });
+    },
   });
 }
 

@@ -7,9 +7,9 @@ import { useUpdateProfile } from "@/lib/hooks/useAppData";
 
 const COLORS = [
   "oklch(0.86 0.13 160)",
-  "oklch(0.73 0.19 55)",
+  "#F36C00",
   "oklch(0.82 0.17 140)",
-  "oklch(0.74 0.18 55)",
+  "#F57400",
   "oklch(0.72 0.17 290)",
   "oklch(0.82 0.13 355)",
   "oklch(0.80 0.14 110)",

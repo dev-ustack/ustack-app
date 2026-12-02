@@ -1,8 +1,8 @@
-import { Lock, TrendingUp, Calendar, Flame, Zap, ArrowLeftRight, Trophy, Check, Clock, Target, Pencil } from "lucide-react";
+import { Lock, TrendingUp, Calendar, Flame, Zap, ArrowLeftRight, Trophy, Check, Clock, Target, Pencil, ShieldCheck } from "lucide-react";
 import { Sheet } from "./Sheet";
 import { ProgressRing } from "../ProgressRing";
 import type { Vault } from "@/lib/ustack-data";
-import { useBtcPrice, useStackContributionHistory } from "@/lib/hooks/useAppData";
+import { useBtcPrice, useStackContributionHistory, useUpdateVaultPriceShield } from "@/lib/hooks/useAppData";
 import { useCurrency } from "@/lib/currency-context";
 import { ACCENT_COLORS, VaultIcon } from "@/lib/vault-theme";
 import { calculateHodlTapOut, formatHodlPenaltyPct } from "@/lib/hodl-penalty";
@@ -16,6 +16,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, 
   const { data: contributionHistory = [] } = useStackContributionHistory(
     vault?.type === "stack" ? vault.id : null,
   );
+  const updatePriceShield = useUpdateVaultPriceShield();
   const priceZmw = btcPrice?.priceZmw;
   const { fmtValue } = useCurrency();
 
@@ -181,6 +182,53 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, 
         </div>
       )}
 
+      <div className="mt-5 rounded-2xl glass p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            <span className="text-sm font-semibold">PriceShield alerts</span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={vault.priceShieldEnabled ?? false}
+            aria-label="Enable PriceShield alerts for this vault"
+            disabled={updatePriceShield.isPending}
+            onClick={() => updatePriceShield.mutate({
+              vaultId: vault.id,
+              enabled: !(vault.priceShieldEnabled ?? false),
+            })}
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${(vault.priceShieldEnabled ?? false) ? "bg-primary text-primary-foreground" : "bg-white/10 text-muted-foreground"} disabled:opacity-50`}
+          >
+            {updatePriceShield.isPending ? "Saving…" : (vault.priceShieldEnabled ?? false) ? "On" : "Off"}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          Shared rolling 24-hour BTC/USD movement. Alerts only—ignoring an alert or keeping BTC never moves funds.
+        </p>
+        <div className="mt-3 text-xs space-y-1">
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Current BTC balance</span>
+            <span>{vault.currentSats.toLocaleString()} sats</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Current BTC exposure</span>
+            <span>{priceZmw ? `K${(vault.currentSats * priceZmw / 100_000_000).toFixed(2)}` : "Price unavailable"}</span>
+          </div>
+        </div>
+        <div className="mt-3 rounded-xl bg-white/5 p-3 text-xs text-muted-foreground">
+          Per-vault conversion is not available yet: vault balances are BTC-only and Blink settlement is held in shared treasury wallets. PriceShield will not perform a treasury-wide swap or show a fake quote.
+        </div>
+        {btcPrice?.stale && (
+          <p className="mt-2 text-xs text-destructive">
+            BTC price data is stale. This exposure uses the last known rate; no new PriceShield triggers are generated from stale data.
+          </p>
+        )}
+        {updatePriceShield.isError && (
+          <p className="mt-2 text-xs text-destructive">{updatePriceShield.error.message}</p>
+        )}
+      </div>
+
       {vault.type === "stack" && (
         <div className="mt-5">
           <div className="text-xs uppercase tracking-widest text-muted-foreground mb-2">
@@ -263,11 +311,11 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, 
           <Zap className="w-4 h-4" /> Add Sats
         </button>
         {vault.type === "hodl" && vault.locked ? (
-          <button onClick={onWithdraw} className="flex-1 bg-[oklch(0.73_0.19_55)]/15 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
+          <button onClick={onWithdraw} className="flex-1 bg-primary/15 text-primary border border-primary/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
             <ArrowLeftRight className="w-4 h-4" /> Tap Out
           </button>
         ) : vault.type === "stack" && satsPct < 1 ? (
-          <button onClick={onWithdraw} className="flex-1 bg-[oklch(0.73_0.19_55)]/15 text-[oklch(0.85_0.15_55)] border border-[oklch(0.73_0.19_55)]/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
+          <button onClick={onWithdraw} className="flex-1 bg-primary/15 text-primary border border-primary/25 font-semibold py-4 rounded-2xl flex items-center justify-center gap-2">
             <ArrowLeftRight className="w-4 h-4" /> Tap Out
           </button>
         ) : (
