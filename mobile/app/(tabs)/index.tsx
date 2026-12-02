@@ -13,7 +13,6 @@ import { api, fmtSats, fmtZmw } from '@/lib/api';
 import { Colors } from '@/constants/colors';
 import PriceCard from '@/components/PriceCard';
 import TransactionItem from '@/components/TransactionItem';
-import Logo from '@/components/Logo';
 import { useEffect } from 'react';
 
 const QUICK_ACTIONS = [
@@ -100,12 +99,9 @@ export default function HomeScreen() {
       <View style={styles.px}>
         {/* Header */}
         <View style={styles.header}>
-          <View style={styles.headerIdentity}>
-            <Logo size={34} />
-            <View>
-              <Text style={styles.greeting}>{greeting},</Text>
-              <Text style={styles.name}>{displayName} 👋</Text>
-            </View>
+          <View>
+            <Text style={styles.greeting}>{greeting},</Text>
+            <Text style={styles.name}>{displayName} 👋</Text>
           </View>
           <View style={styles.headerActions}>
             {/* Notifications bell */}
@@ -235,7 +231,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     justifyContent: 'space-between', marginBottom: 20,
   },
-  headerIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   greeting: { color: Colors.mutedForeground, fontSize: 14, fontWeight: '500' },
   name: { color: Colors.foreground, fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },

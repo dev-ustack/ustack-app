@@ -72,14 +72,6 @@ export function isStackScheduleDue(
   return parts.day === Math.min(scheduledDay, daysInMonth(parts.year, parts.month));
 }
 
-export function getStackLocalDate(
-  now: Date,
-  timeZone = STACK_SCHEDULE_TIME_ZONE,
-): string {
-  const parts = datePartsAt(now, timeZone);
-  return formatDate(parts.year, parts.month, parts.day);
-}
-
 export function getNextStackContributionDate(
   now: Date,
   frequency: StackContributionFrequency,

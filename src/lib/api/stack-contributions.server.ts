@@ -1,6 +1,5 @@
 import { execute, query, queryOne, withTransaction } from "../db/index.server.ts";
 import {
-  getStackLocalDate,
   isStackScheduleDue,
   type StackContributionFrequency,
 } from "../stack-schedule.ts";
@@ -160,7 +159,12 @@ export async function runStackReminderScheduler(now = new Date()): Promise<numbe
     if (!isStackScheduleDue(now, stack.contribution_frequency, stack.scheduled_contribution_day)) {
       continue;
     }
-    const date = getStackLocalDate(now);
+    const date = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Lusaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
     const plannedAmount = Number(stack.scheduled_contribution_amount_sats);
     const title = "Your Stack Day";
     const body = `Today is your scheduled top-up day for your ${stack.name} Stack.\n\nYour planned contribution is ${plannedAmount.toLocaleString()} sats.\n\nWould you like to add to your Stack?`;
