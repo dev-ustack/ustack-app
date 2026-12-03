@@ -3,6 +3,11 @@
     "name": "UStack",
     "slug": "ustack-app",
     "owner": "ps_zm",
+    "extra": {
+      "eas": {
+        "projectId": "c55efe6f-973b-4fc2-9f1f-446cd0f0051d"
+      }
+    },
     "version": "1.0.0",
     "icon": "./assets/ustack-mark.png",
     "orientation": "portrait",
