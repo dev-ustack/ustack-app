@@ -6,6 +6,8 @@ PriceShield only writes market events, per-vault alert associations, and notific
 
 Vaults currently account for BTC sats only. Blink BTC and USD settlement wallets are treasury-wide, not individual vault allocations. Therefore **Review Swap opens the vault for exposure review but cannot quote or execute a per-vault conversion**. Enabling execution requires independent USD allocations, transaction accounting, reconciliation, and enforcement of HODL restrictions. No treasury-wide swap is used as a substitute.
 
+The prerequisite [individually confirmed Vault swap safety design](vault-swap-safety-design.md) specifies the proposed dual-asset allocations, executable-quote contract, reservations and balanced ledger, idempotent confirmation/recovery, reconciliation, migration and launch gates. It blocks pre-maturity HODL swaps in both directions. This is a design only: execution remains unavailable, and provider quote/idempotency capabilities must be verified before implementation.
+
 ## Verified Blink behavior
 
 Checked the public GraphQL schema and live responses at https://api.blink.sv/graphql.

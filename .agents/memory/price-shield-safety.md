@@ -9,6 +9,12 @@ PriceShield V1 must never automatically convert or move funds on a price change,
 
 **How to apply:** Preserve this boundary in future strategy work. Do not enable a vault conversion by calling a treasury-wide swap. First establish independent BTC/USD allocations and ledger settlement with existing HODL restrictions. No fake executable quote should be shown when that accounting is unavailable.
 
+The prerequisite swap design is in `docs/vault-swap-safety-design.md`. Its conservative first-release policy blocks both swap directions in a HODL Vault before maturity; execution remains unavailable until provider guarantees and accounting launch gates are met.
+
+**Why:** No approved policy defines how a locked HODL conversion would preserve commitment and penalties. A conversion must not become an early-exit workaround.
+
+**How to apply:** Treat this as a proposed release safety constraint, not evidence that swaps exist or that Blink supports executable quotes. A change permitting locked-HODL conversion requires a separate explicit policy decision.
+
 Blink public price units were verified against live schema and responses rather than inferred from mobile UI. Public API prices can use different units between realtime and historical operations.
 
 **Why:** Comparing prices with incompatible units would trigger false financial alerts.
