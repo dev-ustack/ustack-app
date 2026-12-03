@@ -75,6 +75,8 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
+  # Orval's latest release still pins execa to a blocked cross-spawn 7.x.
+  "cross-spawn": "^8.0.0"
   "proxy-addr@^2": "^2.0.8"
   "source-map-js@^1": "^1.2.2"
   "fast-uri@^3": "^3.1.9"

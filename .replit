@@ -17,7 +17,7 @@ expertMode = true
 
 [postMerge]
 path = "scripts/post-merge.sh"
-timeoutMs = 20000
+timeoutMs = 180000
 
 [userenv]
 
@@ -27,3 +27,15 @@ RESERVE_BLINK_WALLET_ID = "424488ee-48a1-476a-957d-51b97bdd4c0e"
 
 [nix]
 channel = "stable-25_05"
+
+[[ports]]
+localPort = 5000
+externalPort = 80
+
+[[ports]]
+localPort = 5001
+externalPort = 3001
+
+[[ports]]
+localPort = 8081
+externalPort = 8081

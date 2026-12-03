@@ -1,4 +1,6 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 pnpm install --frozen-lockfile
-pnpm --filter db push
+# UStack retains its existing SQL migrations. The shared Drizzle schema is
+# currently empty; pushing it here could propose removing existing tables.
+# Database changes must use the app's explicit migration process.
