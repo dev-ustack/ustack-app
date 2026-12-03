@@ -6,54 +6,63 @@ id = "t1D4z25W_HcjRIeaLc_AR"
 uri = "file://ustack-debug.tar.gz"
 type = "unspecified"
 title = "UStack Android APK (debug) — extract to get ustack-debug.apk"
+logical_id = "23e0713c-f1e4-47b9-b510-03dcfec66724"
 
 [[outputs]]
 id = "-4OB_mF3ElxMlWAuPdFmP"
 uri = "file://exports/ustack_database.sql.txt"
 type = "text"
 title = "UStack Database — full schema + data (.sql as .txt)"
+logical_id = "0fdad798-bb00-42f9-b024-6b4b61aca716"
 
 [[outputs]]
 id = "Le1YvfSi61AL8N5buTznD"
 uri = "file://exports/ustack_full_export.tar.gz"
 type = "unspecified"
 title = "UStack Full Export — Reference + Database with all data"
+logical_id = "f04c05fe-22d6-4349-b621-64fab2296b46"
 
 [[outputs]]
 id = "iFpuf0mZN-GO6INaL1PuP"
 uri = "file://exports/ustack_complete_export.tar.gz"
 type = "unspecified"
 title = "UStack Complete Export — all backend, DB + env reference"
+logical_id = "01334b58-c694-4e2d-936d-54a471c8d6de"
 
 [[outputs]]
 id = "cfo3e2qHZlqOVnS-v2VBl"
 uri = "file://exports/ustack_database_full.sql.txt"
 type = "text"
 title = "UStack Database — all 13 tables, all data (fresh dump)"
+logical_id = "e6c0473a-e9e5-47bf-8946-f60f26518829"
 
 [[outputs]]
 id = "5pQOvqsJQwY9qn1GEJgey"
 uri = "file://exports/USTACK_REFERENCE.md"
 type = "text"
 title = "UStack Reference — APIs, Keys, Webhooks, Tables"
+logical_id = "68544328-b1da-4a97-a7e1-bcf4b96a3eb9"
 
 [[outputs]]
 id = "vg_E3hbAY5woX36wnvEX2"
 uri = "file://exports/ustack_offline_reference.txt"
 type = "text"
 title = "UStack Complete Offline Copy (Reference + Database)"
+logical_id = "4053af8d-4529-49b0-b937-4bffab5438a9"
 
 [[outputs]]
 id = "smNowvx9EqrEdMEvMwkIY"
 uri = "file://exports/ustack_full_export.zip"
 type = "unspecified"
 title = "UStack Full Export .zip — Reference + Full Database"
+logical_id = "2c193cc4-3a00-4ca6-8ce9-ab0b61d728b5"
 
 [[outputs]]
 id = "aP6iIf1uC76HRDx7vYQEV"
 uri = "file://ustack-export.zip"
 type = "unspecified"
 title = "UStack Export — Full DB + Codebase"
+logical_id = "9c8961cf-15da-402c-8057-66c5aac9dd01"
 
 [[outputs]]
 id = "X0bsaiupl_6SYkOqezlF3"
@@ -61,6 +70,7 @@ uri = "file://MOBILE_MONEY_SATS_FLOW.md"
 type = "text"
 title = "UStack Mobile Money to Bitcoin Flow"
 description = "Complete implementation and troubleshooting guide for Lipila collections, Reserve-to-Main Blink settlement, wallet/vault crediting, mobile polling, webhooks, security, and configuration."
+logical_id = "04cded81-c0d0-48df-a4cb-b968dd2ddbb0"
 
 [[outputs]]
 id = "DdlHfcNJQlMC7Nn1xT360"
@@ -68,6 +78,7 @@ uri = "file://exports/ustack-full-export.sql"
 type = "unspecified"
 title = "UStack full database export"
 description = "Complete PostgreSQL SQL backup including schema and current application data. Keep this file private because it contains user and session-related records."
+logical_id = "181e6d26-15d1-4964-8b86-2dc0d22f9621"
 
 [[outputs]]
 id = "s4P495wYHEyuKVRp6YB1c"
@@ -75,3 +86,4 @@ uri = "file://exports/ustack-schema-export.sql"
 type = "unspecified"
 title = "UStack schema-only export"
 description = "Portable PostgreSQL schema export without application data, suitable as the starting point for Supabase."
+logical_id = "97271a2c-8021-44d2-a749-a1ab5653e496"
