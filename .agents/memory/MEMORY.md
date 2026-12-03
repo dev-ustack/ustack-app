@@ -1,1 +1,2 @@
 - [Legacy framework migration](legacy-framework-migration.md) — preserve TanStack server-function transport and run financial background jobs in only one service.
+- [Email login continuity](email-login-continuity.md) — checking email must not restart sign-in; recovery must not store OTPs or extend code validity.

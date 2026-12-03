@@ -1,12 +1,13 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { motion, AnimatePresence } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShieldCheck, Bitcoin, ArrowLeft, Fingerprint, ChevronRight } from "lucide-react";
 import { PhoneFrame } from "@/components/ustack/PhoneFrame";
 import { Logo } from "@/components/ustack/Logo";
 import { ErrorNotice } from "@/components/ustack/ErrorNotice";
 import { requestOtp, verifyOtp } from "@/lib/api/auth.functions";
 import { useAuth } from "@/lib/context/auth-context";
+import { clearPendingLogin, readPendingLogin, savePendingLogin } from "@/lib/pending-login";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -26,12 +27,37 @@ function Auth() {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    // Browsers can discard a background tab while the user checks email.
+    // Restore only the destination and step, never the emailed code.
+    try {
+      const pending = readPendingLogin(window.sessionStorage);
+      if (pending) {
+        setEmail(pending.email);
+        setStep("otp");
+      }
+    } catch { /* Continue normally if browser storage is unavailable. */ }
+    setRestored(true);
+  }, []);
+
+  const clearRecovery = () => {
+    try { clearPendingLogin(window.sessionStorage); } catch { /* Storage disabled. */ }
+  };
 
   const handleSendOtp = async () => {
-    if (!email.trim()) return;
+    if (!email.trim() || loading) return;
     setError(""); setLoading(true);
     try {
-      await requestOtp({ data: { email } });
+      const destination = email.trim();
+      // Start the client recovery window before the request, so network delays
+      // cannot extend it beyond the server's five-minute code lifetime.
+      const requestedAt = Date.now();
+      await requestOtp({ data: { email: destination } });
+      try { savePendingLogin(window.sessionStorage, destination, requestedAt); } catch { /* Storage disabled. */ }
+      setEmail(destination);
+      setOtp(["", "", "", "", "", ""]);
       setStep("otp");
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to send code");
@@ -42,10 +68,11 @@ function Auth() {
 
   const handleVerify = async () => {
     const code = otp.join("");
-    if (code.length < 6) return;
+    if (code.length < 6 || loading) return;
     setError(""); setLoading(true);
     try {
       const res = await verifyOtp({ data: { email, code } });
+      clearRecovery();
       login(res.accessToken, res.refreshToken, res.user);
       setStep("done");
       nav({ to: "/app", replace: true });
@@ -55,6 +82,10 @@ function Auth() {
       setLoading(false);
     }
   };
+
+  if (!restored) {
+    return <PhoneFrame><div role="status" className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">Restoring sign-in…</div></PhoneFrame>;
+  }
 
   if (step === "done") {
     return (
@@ -79,7 +110,8 @@ function Auth() {
         <div className="min-h-[100dvh] flex flex-col bg-background">
         <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
           <button
-            onClick={() => step === "otp" ? (setStep("email"), setError(""), setOtp(["","","","","",""])) : nav({ to: "/welcome" })}
+            aria-label={step === "otp" ? "Change email address" : "Back"}
+            onClick={() => step === "otp" ? (clearRecovery(), setStep("email"), setError(""), setOtp(["","","","","",""])) : nav({ to: "/welcome" })}
             className="w-10 h-10 rounded-full glass flex items-center justify-center self-start"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -151,6 +183,7 @@ function Auth() {
                 <div className="mt-8">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Check your<br />email</h1>
                   <p className="mt-2 text-muted-foreground text-sm">We sent a 6-digit code to <span className="text-foreground font-medium">{email}</span></p>
+                  <p className="mt-2 text-xs text-muted-foreground">You can switch to your email app and return here. Your code is valid for 5 minutes.</p>
                 </div>
 
                 <div className="mt-10 flex gap-2 justify-center">
@@ -158,6 +191,8 @@ function Auth() {
                     <input
                       key={idx}
                       id={`login-otp-${idx}`}
+                      aria-label={`Code digit ${idx + 1}`}
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
                       inputMode="numeric"
                       maxLength={1}
                       value={v}
@@ -169,12 +204,13 @@ function Auth() {
                         if (e.target.value && idx < 5) {
                           (document.getElementById(`login-otp-${idx + 1}`) as HTMLInputElement)?.focus();
                         }
-                        if (idx === 5 && e.target.value) {
-                          setTimeout(() => {
-                            const code = [...nv].join("");
-                            if (code.length === 6) handleVerify();
-                          }, 100);
-                        }
+                      }}
+                      onPaste={(e) => {
+                        const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+                        if (!digits) return;
+                        e.preventDefault();
+                        setOtp(Array.from({ length: 6 }, (_, i) => digits[i] ?? ""));
+                        (document.getElementById(`login-otp-${Math.min(digits.length, 5)}`) as HTMLInputElement)?.focus();
                       }}
                       onKeyDown={(e) => {
                         if (e.key === "Backspace" && !v && idx > 0) {
