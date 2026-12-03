@@ -41,7 +41,7 @@ function serialStore(initial: Record<string, unknown>) {
         (state.metadata as Record<string, unknown> ??= {});
         const operations = (state.metadata as Record<string, any>).providerOperations ??= {};
         operations[key] = JSON.parse(String(params[2]));
-      } else if (sql.includes("jsonb_set(metadata")) {
+      } else if (sql.includes("jsonb_set(")) {
         const key = String(params[1]);
         const operations = (state.metadata as Record<string, any>).providerOperations ??= {};
         operations[key] = JSON.parse(String(params[2]));

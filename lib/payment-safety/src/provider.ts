@@ -129,13 +129,13 @@ export async function guardedMovement<T>(
   } catch (error) {
     // A definitive rejection is recorded too; the same operation is never retried blindly.
     await store.execute(
-      `UPDATE transactions SET metadata=jsonb_set(metadata,ARRAY['providerOperations',$2::text],$3::jsonb),updated_at=NOW() WHERE id=$1`,
+      `UPDATE transactions SET metadata=jsonb_set(COALESCE(metadata,'{}'::jsonb),ARRAY['providerOperations',$2::text],$3::jsonb),updated_at=NOW() WHERE id=$1`,
       [transactionId, key, JSON.stringify({ status: definitelyRejected(error) ? "rejected" : "unknown" })],
     );
     throw error;
   }
   await store.execute(
-    `UPDATE transactions SET metadata=jsonb_set(metadata,ARRAY['providerOperations',$2::text],$3::jsonb),updated_at=NOW() WHERE id=$1`,
+    `UPDATE transactions SET metadata=jsonb_set(COALESCE(metadata,'{}'::jsonb),ARRAY['providerOperations',$2::text],$3::jsonb),updated_at=NOW() WHERE id=$1`,
     [transactionId, key, JSON.stringify({ status: "confirmed", result })],
   );
   return result;

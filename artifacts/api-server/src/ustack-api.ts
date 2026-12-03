@@ -24,8 +24,9 @@ ustackApi.use(async (req, res, next) => {
   const pathname = new URL(req.originalUrl, "http://localhost").pathname;
   const mobile = pathname.startsWith("/api/mobile");
   const treasury = pathname.startsWith("/api/treasury-");
-  const blink = pathname === "/api/blink-webhook";
-  const lipila = pathname === "/api/lipila-webhook" || pathname === "/api/webhooks/lipila";
+  const blink = pathname === "/api/blink-webhook" || pathname === "/webhooks/blink";
+  const lipila = pathname === "/api/lipila-webhook" || pathname === "/api/webhooks/lipila"
+    || pathname === "/webhooks/lipila";
   if (!mobile && !treasury && !blink && !lipila) return next();
 
   try {

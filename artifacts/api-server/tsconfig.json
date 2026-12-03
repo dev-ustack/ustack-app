@@ -5,9 +5,20 @@
     "tsBuildInfoFile": ".tsbuildinfo",
     "outDir": "dist",
     "rootDir": "src",
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["src"],
+  "include": [
+    "src/index.ts",
+    "src/app.ts",
+    "src/ustack-api.ts",
+    "src/lib/**/*.ts",
+    "src/routes/**/*.ts",
+    "src/legacy/**/*.server.ts",
+    "src/legacy/hodl-penalty.ts",
+    "src/legacy/price-shield-math.ts",
+    "src/legacy/stack-schedule.ts"
+  ],
   "references": [
     {
       "path": "../../lib/payment-safety"

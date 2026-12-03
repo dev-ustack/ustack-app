@@ -24,9 +24,12 @@ export async function reconcileBlinkWithdrawal(store: Store, config: BlinkConfig
       }`, byInvoice ? { request: invoice } : { id: providerId });
   const found = data.me?.defaultAccount?.wallets?.find((w: any) => w.id === wallet);
   const rows: any[] = byInvoice ? found?.transactionsByPaymentRequest ?? [] : found?.transactionById ? [found.transactionById] : [];
-  const tx = rows.find(t => t.direction === "SEND" && t.settlementCurrency === "BTC"
-    && Number.isSafeInteger(t.settlementAmount) && Math.abs(t.settlementAmount) === Number(row.amount_sats)
-    && (!providerId || t.id === providerId));
+  const tx = rows.find(t => {
+    const settlementAmount = Number(t.settlementAmount);
+    return t.direction === "SEND" && t.settlementCurrency === "BTC"
+      && Number.isSafeInteger(settlementAmount) && Math.abs(settlementAmount) === Number(row.amount_sats)
+      && (!providerId || t.id === providerId);
+  });
   if (!tx || !["SUCCESS", "FAILURE", "PENDING"].includes(tx.status)) throw new ProviderError("Blink", "unknown", "Payment confirmation unavailable");
   if (tx.status !== "PENDING") await finishWithdrawal(store, id, tx.status === "SUCCESS" ? "confirmed" : "failed");
 }
