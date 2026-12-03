@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "UStack",
-    "slug": "ustack",
+    "slug": "ustack-app",
+    "owner": "ps_zm",
     "version": "1.0.0",
     "icon": "./assets/ustack-mark.png",
     "orientation": "portrait",
