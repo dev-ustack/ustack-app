@@ -7,6 +7,7 @@ import { Logo } from "@/components/ustack/Logo";
 import { ErrorNotice } from "@/components/ustack/ErrorNotice";
 import { requestOtp, verifyOtp } from "@/lib/api/auth.functions";
 import { useAuth } from "@/lib/context/auth-context";
+import { updateOtpInput } from "@/lib/otp-input";
 
 export const Route = createFileRoute("/signup")({
   head: () => ({
@@ -82,8 +83,8 @@ function Signup() {
 
   return (
     <PhoneFrame>
-        <div className="viewport-min-height flex flex-col bg-background">
-        <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
+        <div className="viewport-height flex flex-col bg-background">
+        <div className="flex min-h-0 flex-1 flex-col px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1rem)]">
           <button onClick={goBack} className="w-10 h-10 rounded-full glass flex items-center justify-center self-start">
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -108,7 +109,7 @@ function Signup() {
 
           <AnimatePresence mode="wait">
             {step === "details" && (
-              <motion.div key="details" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex flex-col flex-1">
+              <motion.div key="details" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex min-h-0 flex-1 flex-col">
                 <div className="mt-4">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Create your<br />account</h1>
                   <p className="mt-2 text-muted-foreground text-sm">Minimal data. Maximum privacy.</p>
@@ -137,33 +138,31 @@ function Signup() {
             )}
 
             {step === "otp" && (
-              <motion.div key="otp" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex flex-col flex-1">
+              <motion.div key="otp" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex min-h-0 flex-1 flex-col">
                 <div className="mt-6">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Check your<br />email</h1>
                   <p className="mt-2 text-muted-foreground text-sm">We sent a 6-digit code to <span className="text-foreground font-medium">{email}</span></p>
                 </div>
 
-                <div className="mt-10 flex gap-2 justify-center">
+                <div className="mt-8 flex justify-center gap-1.5 sm:gap-2">
                   {otp.map((v, idx) => (
                     <input
                       key={idx}
                       id={`otp-${idx}`}
+                      aria-label={`Code digit ${idx + 1}`}
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
                       inputMode="numeric"
-                      maxLength={1}
+                      maxLength={idx === 0 ? 6 : 1}
                       value={v}
                       autoFocus={idx === 0}
                       onChange={(e) => {
-                        const nv = [...otp];
-                        nv[idx] = e.target.value.replace(/\D/g, "").slice(-1);
-                        setOtp(nv);
-                        if (e.target.value && idx < 5) {
-                          (document.getElementById(`otp-${idx + 1}`) as HTMLInputElement)?.focus();
+                        const result = updateOtpInput(otp, idx, e.target.value);
+                        setOtp(result.values);
+                        if (result.focusIndex !== idx) {
+                          (document.getElementById(`otp-${result.focusIndex}`) as HTMLInputElement)?.focus();
                         }
-                        if (idx === 5 && e.target.value) {
-                          setTimeout(() => {
-                            const code = [...nv].join("");
-                            if (code.length === 6) handleVerify();
-                          }, 100);
+                        if (idx === 5 && e.target.value && result.values.every(Boolean)) {
+                          window.setTimeout(() => handleVerify(), 100);
                         }
                       }}
                       onKeyDown={(e) => {
@@ -171,32 +170,31 @@ function Signup() {
                           (document.getElementById(`otp-${idx - 1}`) as HTMLInputElement)?.focus();
                         }
                       }}
-                      className="w-12 h-14 text-center text-xl font-semibold rounded-2xl bg-card border border-border focus:border-primary focus:outline-none transition"
+                      className="h-13 w-[clamp(2.25rem,12vw,3rem)] rounded-2xl border border-border bg-card text-center text-xl font-semibold transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                     />
                   ))}
                 </div>
 
                 {error && <ErrorNotice message={error} className="mt-4" />}
 
-                <div className="mt-4 text-center">
+                <div className="mt-auto pt-8">
+                  <div className="mb-3 text-center">
+                    <button
+                      onClick={handleSendOtp}
+                      disabled={loading}
+                      className="min-h-11 px-4 text-sm font-semibold text-[oklch(0.82_0.13_190)] disabled:opacity-40"
+                    >
+                      Resend code
+                    </button>
+                  </div>
                   <button
-                    onClick={handleSendOtp}
-                    disabled={loading}
-                    className="text-sm text-[oklch(0.82_0.13_190)] font-medium disabled:opacity-40"
+                    onClick={handleVerify}
+                    disabled={otp.some((v) => !v) || loading}
+                    className="min-h-14 w-full rounded-2xl bg-primary py-4 font-semibold text-primary-foreground active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
                   >
-                    Resend code
+                    {loading ? <Spinner /> : <><span>Verify & Create Account</span><ChevronRight className="w-4 h-4" /></>}
                   </button>
                 </div>
-
-                <div className="h-5 shrink-0" />
-
-                <button
-                  onClick={handleVerify}
-                  disabled={otp.some((v) => !v) || loading}
-                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
-                >
-                  {loading ? <Spinner /> : <><span>Verify & Create Account</span><ChevronRight className="w-4 h-4" /></>}
-                </button>
               </motion.div>
             )}
           </AnimatePresence>

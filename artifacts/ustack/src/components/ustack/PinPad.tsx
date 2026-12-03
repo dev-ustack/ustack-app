@@ -25,7 +25,7 @@ export function PinPad({ pin, onChange, onComplete, onBiometric, length = 4, err
   };
 
   return (
-    <div className="flex flex-col items-center gap-2.5 sm:gap-3 w-full">
+    <div className="flex w-full flex-col items-center gap-3 sm:gap-3.5">
       {/* Dots */}
       <div className="flex gap-4" aria-label={`${pin.length} of ${length} PIN digits entered`}>
         {Array.from({ length }).map((_, i) => (
@@ -62,7 +62,7 @@ export function PinPad({ pin, onChange, onComplete, onBiometric, length = 4, err
             }}
             disabled={disabled || (k === "enter" && pin.length < length)}
             aria-label={k === "del" ? "Delete last PIN digit" : k === "enter" ? `Submit ${length}-digit PIN` : `Enter digit ${k}`}
-            className="h-[clamp(2.75rem,7.4dvh,3.5rem)] rounded-xl sm:rounded-2xl glass text-lg font-semibold flex items-center justify-center transition active:scale-95 active:bg-white/10 disabled:opacity-30"
+          className="h-[clamp(3.75rem,8.5dvh,4.5rem)] touch-manipulation rounded-2xl glass text-lg font-semibold flex items-center justify-center transition active:scale-[0.97] active:bg-white/10 disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
           >
             {k === "del" ? <Delete className="w-5 h-5" /> : k === "enter" ? <CornerDownLeft className="w-5 h-5" /> : k}
           </button>

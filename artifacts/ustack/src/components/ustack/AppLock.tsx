@@ -220,7 +220,7 @@ export function AppLock({ onUnlocked }: AppLockProps) {
               <Logo size={30} showText />
             </div>
 
-            <div className="flex flex-col items-center gap-1.5 mt-4 mb-2">
+            <div className="flex flex-col items-center gap-1.5 mt-3 mb-3">
               <div
                 className="w-14 h-14 rounded-2xl bg-card border border-white/8 flex items-center justify-center"
                 style={{ color: "var(--primary)" }}
