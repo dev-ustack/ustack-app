@@ -6,7 +6,7 @@ export function Sheet({ open, onClose, children, title }: { open: boolean; onClo
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:px-6 md:py-6">
+        <div className="visual-viewport-overlay fixed inset-x-0 top-0 z-50 flex items-end justify-center md:items-center md:px-6 md:py-6">
           <motion.button
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             onClick={onClose}
@@ -20,7 +20,7 @@ export function Sheet({ open, onClose, children, title }: { open: boolean; onClo
             role="dialog"
             aria-modal="true"
             aria-labelledby={title ? "ustack-sheet-title" : undefined}
-            className="relative w-full max-w-xl max-h-[92dvh] min-h-0 rounded-t-[1.5rem] md:rounded-3xl glass-strong shadow-float flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
+            className="visual-viewport-sheet relative w-full max-w-xl min-h-0 rounded-t-[1.5rem] md:rounded-3xl glass-strong shadow-float flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
           >
             <div className="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
               <div className="w-12 h-1.5 rounded-full bg-white/15" />

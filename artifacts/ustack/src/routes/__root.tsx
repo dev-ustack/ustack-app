@@ -11,6 +11,7 @@ import { ThemeProvider } from "@/lib/theme-context";
 import { AuthProvider } from "@/lib/context/auth-context";
 import { AuthRouteGate } from "@/components/ustack/AuthRouteGate";
 import { CurrencyProvider } from "@/lib/currency-context";
+import { ViewportManager } from "@/components/ustack/ViewportManager";
 
 import appCss from "../styles.css?url";
 
@@ -125,6 +126,7 @@ function RootComponent() {
       <CurrencyProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
+            <ViewportManager />
             <AuthRouteGate><Outlet /></AuthRouteGate>
           </AuthProvider>
         </QueryClientProvider>

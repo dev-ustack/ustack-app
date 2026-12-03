@@ -214,7 +214,7 @@ export function AppLock({ onUnlocked }: AppLockProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="flex shrink-0 flex-col items-center w-full max-w-sm px-2 py-2"
+            className="app-lock-pin flex shrink-0 flex-col items-center w-full max-w-sm px-2 py-2"
           >
             <div className="w-full flex justify-center">
               <Logo size={30} showText />

@@ -109,7 +109,7 @@ function Auth() {
   return (
     <PhoneFrame>
         <div className="viewport-height flex flex-col bg-background">
-        <div className="flex min-h-0 flex-1 flex-col px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1rem)]">
+        <div className="auth-page-content flex min-h-0 flex-1 flex-col px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1rem)]">
           <button
             aria-label={step === "otp" ? "Change email address" : "Back"}
             onClick={() => step === "otp" ? (clearRecovery(), setStep("email"), setError(""), setOtp(["","","","","",""])) : nav({ to: "/welcome" })}
@@ -118,17 +118,17 @@ function Auth() {
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 mt-5">
+          <div className="auth-brand flex items-center gap-3">
             <Logo size={36} showText />
           </div>
-          <p className="mt-2 text-xs font-semibold tracking-wide text-primary">
+          <p className="auth-tagline mt-2 text-xs font-semibold tracking-wide text-primary">
             USTACK. Because Money Matters.
           </p>
 
           <AnimatePresence mode="wait">
             {step === "email" && (
               <motion.div key="email" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }} className="flex min-h-0 flex-1 flex-col">
-                <div className="mt-5">
+                <div className="auth-login-intro mt-5">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Welcome back</h1>
                   <p className="mt-2 text-muted-foreground text-sm">Log in to your Bitcoin savings vault.</p>
                 </div>
@@ -148,7 +148,7 @@ function Auth() {
                   </label>
                 </div>
 
-                <div className="mt-6 grid grid-cols-3 gap-2">
+                <div className="auth-feature-highlights mt-6 grid grid-cols-3 gap-2">
                   {[
                     { icon: ShieldCheck, label: "Safe" },
                     { icon: Bitcoin, label: "Bitcoin only" },
@@ -162,17 +162,17 @@ function Auth() {
                 </div>
 
                 {error && <ErrorNotice message={error} className="mt-3" />}
-                <div className="h-5 shrink-0" />
+                <div className="auth-login-spacer mt-auto" />
 
                 <button
                   onClick={handleSendOtp}
                   disabled={!email || loading}
-                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : "Continue"}
                 </button>
 
-                <p className="mt-5 text-center text-sm text-muted-foreground">
+                <p className="auth-login-link mt-5 text-center text-sm text-muted-foreground">
                   No account?{" "}
                   <Link to="/onboarding" className="text-[oklch(0.82_0.13_190)] font-medium">Get started free</Link>
                 </p>
@@ -181,13 +181,13 @@ function Auth() {
 
             {step === "otp" && (
               <motion.div key="otp" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }} className="flex min-h-0 flex-1 flex-col">
-                <div className="mt-5">
+                <div className="auth-otp-intro mt-7">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Check your<br />email</h1>
                   <p className="mt-2 text-muted-foreground text-sm">We sent a 6-digit code to <span className="text-foreground font-medium">{email}</span></p>
                   <p className="mt-2 text-xs text-muted-foreground">You can switch to your email app and return here. Your code is valid for 5 minutes.</p>
                 </div>
 
-                <div className="mt-8 flex justify-center gap-1.5 sm:gap-2">
+                <div className="auth-otp-fields mt-8 flex justify-center gap-1.5 sm:gap-2">
                   {otp.map((v, idx) => (
                     <input
                       key={idx}
@@ -224,7 +224,7 @@ function Auth() {
 
                 {error && <ErrorNotice message={error} className="mt-4" />}
 
-                <div className="mt-auto pt-8">
+                <div className="auth-otp-actions mt-auto pt-8">
                   <div className="mb-3 text-center">
                     <button onClick={handleSendOtp} disabled={loading} className="min-h-11 px-4 text-sm font-semibold text-[oklch(0.82_0.13_190)] disabled:opacity-40">
                       Resend code

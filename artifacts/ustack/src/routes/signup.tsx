@@ -84,16 +84,16 @@ function Signup() {
   return (
     <PhoneFrame>
         <div className="viewport-height flex flex-col bg-background">
-        <div className="flex min-h-0 flex-1 flex-col px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1rem)]">
+        <div className="auth-page-content flex min-h-0 flex-1 flex-col px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1rem)]">
           <button onClick={goBack} className="w-10 h-10 rounded-full glass flex items-center justify-center self-start">
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 mt-5">
+          <div className="auth-brand flex items-center gap-3">
             <Logo size={36} showText />
           </div>
 
-          <div className="flex gap-2 mt-6">
+          <div className="signup-progress flex gap-2 mt-6">
             {(["details", "otp"] as const).map((s, i) => {
               const idx = ["details", "otp"].indexOf(step);
               return (
@@ -110,27 +110,27 @@ function Signup() {
           <AnimatePresence mode="wait">
             {step === "details" && (
               <motion.div key="details" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex min-h-0 flex-1 flex-col">
-                <div className="mt-4">
+                <div className="signup-details-intro mt-4">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Create your<br />account</h1>
                   <p className="mt-2 text-muted-foreground text-sm">Minimal data. Maximum privacy.</p>
                 </div>
-                <div className="mt-5 flex flex-col gap-3">
+                <div className="signup-details-fields mt-5 flex flex-col gap-3">
                   <Field label="Username" placeholder="@yourname" value={username} onChange={setUsername} />
                   <Field label="Email address" placeholder="you@example.com" value={email} onChange={setEmail} type="email" />
                 </div>
-                <div className="mt-5 glass rounded-2xl p-4 text-xs text-muted-foreground leading-relaxed">
+                <div className="signup-details-note mt-5 glass rounded-2xl p-4 text-xs text-muted-foreground leading-relaxed">
                   We never sell your data. No aggressive KYC, just what's needed to keep your stack safe.
                 </div>
                 {error && <ErrorNotice message={error} className="mt-3" />}
-                <div className="h-5 shrink-0" />
+                <div className="signup-details-spacer mt-auto" />
                 <button
                   onClick={handleSendOtp}
                   disabled={!username || !email || loading}
-                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : <><span>Continue</span><ChevronRight className="w-4 h-4" /></>}
                 </button>
-                <p className="mt-4 text-center text-sm text-muted-foreground">
+                <p className="signup-login-link mt-4 text-center text-sm text-muted-foreground">
                   Already have an account?{" "}
                   <button onClick={() => nav({ to: "/auth" })} className="text-[oklch(0.82_0.13_190)] font-medium">Log in</button>
                 </p>
@@ -139,12 +139,12 @@ function Signup() {
 
             {step === "otp" && (
               <motion.div key="otp" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex min-h-0 flex-1 flex-col">
-                <div className="mt-6">
+                <div className="signup-otp-intro mt-8">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Check your<br />email</h1>
                   <p className="mt-2 text-muted-foreground text-sm">We sent a 6-digit code to <span className="text-foreground font-medium">{email}</span></p>
                 </div>
 
-                <div className="mt-8 flex justify-center gap-1.5 sm:gap-2">
+                <div className="signup-otp-fields mt-8 flex justify-center gap-1.5 sm:gap-2">
                   {otp.map((v, idx) => (
                     <input
                       key={idx}
@@ -177,7 +177,7 @@ function Signup() {
 
                 {error && <ErrorNotice message={error} className="mt-4" />}
 
-                <div className="mt-auto pt-8">
+                <div className="signup-otp-actions mt-auto pt-8">
                   <div className="mb-3 text-center">
                     <button
                       onClick={handleSendOtp}
