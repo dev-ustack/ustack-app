@@ -55,6 +55,7 @@ export function DepositSheet({
   const [error, setError] = useState("");
   const [momoTxId, setMomoTxId] = useState<string | null>(null);
   const prefillKey = useRef<string | null>(null);
+  const requestIdRef = useRef<string | null>(null);
 
   const { data: vaults = [] } = useVaults();
   const { data: priceData } = useBtcPrice();
@@ -106,6 +107,7 @@ export function DepositSheet({
     setTab("momo"); setPhone(""); setAmount("1000"); setLnAmount("");
     setInvoiceData(null); setWalletPickerOpen(false); setError("");
     setMomoTxId(null);
+    requestIdRef.current = null;
   };
 
   const reset = () => { resetAll(); onClose(); };
@@ -125,6 +127,8 @@ export function DepositSheet({
   };
 
   const confirm = async () => {
+    if (momoDeposit.isPending) return;
+    if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID();
     setError("");
     setStep("processing");
     try {
@@ -138,8 +142,12 @@ export function DepositSheet({
           provider,
           vaultId: dest === "vault" && selectedVault ? selectedVault.id : undefined,
           scheduledContributionId,
+          requestId: requestIdRef.current,
         });
-        if (result.mock || !result.pending) {
+        if (result.status === "failed") {
+          throw new Error("Your mobile-money deposit could not be completed. No sats were added.");
+        }
+        if (result.status === "confirmed") {
           setStep("done");
         } else {
           // pending — set transaction ID for polling; stay on "processing"

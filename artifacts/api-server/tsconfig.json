@@ -10,6 +10,9 @@
   "include": ["src"],
   "references": [
     {
+      "path": "../../lib/payment-safety"
+    },
+    {
       "path": "../../lib/db"
     },
     {

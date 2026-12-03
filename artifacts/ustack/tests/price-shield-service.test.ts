@@ -135,8 +135,8 @@ const {
 } =
   await import("../src/lib/api/price-shield.server.ts");
 const snapshot = (change24hPct: number | null) => ({
-  priceUsd: 94_600, priceZmw: 2_375_000, change24hPct,
-  referencePriceUsd: 100_000, referenceAt: "2026-12-01T12:00:00Z", observedAt: "2026-12-02T12:00:00Z",
+  priceUsd: 100_000 * (1 + (change24hPct ?? 0) / 100), priceZmw: 2_375_000, change24hPct,
+  referencePriceUsd: 100_000, referenceAt: new Date(Date.now()-86_400_000).toISOString(), observedAt: new Date().toISOString(),
 });
 
 test("market alerts are per-vault, idempotent, rearmed, and never mutate balances", async () => {

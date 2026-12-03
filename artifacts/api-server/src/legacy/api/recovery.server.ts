@@ -1,46 +1,35 @@
-import { query, execute } from "../db/index.server";
+import { reconcileBlinkWithdrawal } from "@workspace/payment-safety";
+import * as store from "../db/index.server.ts";
+import { getServerConfig } from "../config.server.ts";
+import { reconcileLightningInvoice } from "./blink.server.ts";
+import { logger } from "../../lib/logger";
 
-let ran = false;
-
+let running = false;
 export async function recoverStuckWithdrawals(): Promise<void> {
-  if (ran) return;
-  ran = true;
-
+  if (running) return;
+  running = true;
   try {
-    const stuck = await query<{ id: string; user_id: string; amount_sats: string }>(
-      `SELECT id, user_id, amount_sats FROM transactions
-       WHERE status = 'initiated' AND created_at < NOW() - INTERVAL '5 minutes'`
+    // Historical initiated rows may have reached a provider before a crash.
+    // Never turn an age threshold into an automatic refund.
+    await store.execute(
+      `UPDATE transactions SET status='pending',
+       metadata=COALESCE(metadata,'{}'::jsonb) || '{"requiresReconciliation":true}'::jsonb
+       WHERE type IN ('withdraw','send') AND status='initiated'
+         AND created_at<NOW()-INTERVAL '5 minutes'`,
     );
-
-    if (stuck.length === 0) {
-      console.log("[recovery] No stuck withdrawals found");
-      return;
+    const rows = await store.query<{ id: string; type: string; lightning_payment_hash: string | null }>(
+      `SELECT id,type,lightning_payment_hash FROM transactions
+       WHERE method IN ('lightning','onchain') AND status IN ('pending','processing')
+         AND created_at<NOW()-INTERVAL '15 seconds'
+       ORDER BY updated_at ASC LIMIT 25`,
+    );
+    for (const row of rows) {
+      try {
+        if (row.type === "deposit" && row.lightning_payment_hash) await reconcileLightningInvoice(row.lightning_payment_hash);
+        else if (row.type === "withdraw") await reconcileBlinkWithdrawal(store, getServerConfig(), row.id);
+      } catch { logger.warn({ transactionId: row.id }, "Blink payment retained pending authoritative confirmation"); }
+      await store.execute(`UPDATE transactions SET updated_at=NOW() WHERE id=$1 AND status IN ('pending','processing')`, [row.id]);
     }
-
-    console.warn(`[recovery] Found ${stuck.length} stuck withdrawal(s) — refunding`);
-
-    for (const tx of stuck) {
-      const amountSats = Number(tx.amount_sats);
-      await execute(
-        `UPDATE wallets SET available_sats = available_sats + $1, updated_at = NOW()
-         WHERE user_id = $2`,
-        [amountSats, tx.user_id]
-      );
-      await execute(
-        `UPDATE transactions SET status = 'failed', updated_at = NOW() WHERE id = $1`,
-        [tx.id]
-      );
-      await execute(
-        `INSERT INTO activity_logs(user_id, action, title, meta) VALUES($1,'refund',$2,$3)`,
-        [
-          tx.user_id,
-          `Refunded ${amountSats.toLocaleString()} sats`,
-          JSON.stringify({ reason: "withdrawal_recovery", original_tx_id: tx.id }),
-        ]
-      );
-      console.log(`[recovery] Refunded ${amountSats} sats → user ${tx.user_id} (tx ${tx.id})`);
-    }
-  } catch (err) {
-    console.error("[recovery] recoverStuckWithdrawals failed:", err);
-  }
+  } catch { logger.error("Blink payment reconciliation unavailable"); }
+  finally { running = false; }
 }

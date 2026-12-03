@@ -189,6 +189,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../lib/db
+      '@workspace/payment-safety':
+        specifier: workspace:*
+        version: link:../../lib/payment-safety
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -568,6 +571,9 @@ importers:
       '@workspace/api-client-react':
         specifier: workspace:*
         version: link:../../lib/api-client-react
+      '@workspace/payment-safety':
+        specifier: workspace:*
+        version: link:../../lib/payment-safety
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3
@@ -704,6 +710,12 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+
+  lib/payment-safety:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.9.9
 
   scripts:
     devDependencies:

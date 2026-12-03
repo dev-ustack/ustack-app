@@ -7,8 +7,12 @@
 import { query, queryOne, execute } from "../db/index.server";
 import { generateOtp, signAccessToken, signRefreshToken, verifyToken } from "../auth.server";
 import { sendOtpEmail } from "./resend.server";
-import { createLightningInvoice, getLightningInvoiceStatus } from "./blink.server";
+import { createLightningInvoice, getLightningInvoiceStatus, reconcileLightningInvoice } from "./blink.server";
 import { requestPayment, getLipilaStatus } from "./lipila.server";
+import { createPaymentActions } from "@workspace/payment-safety";
+import * as paymentStore from "../db/index.server";
+import { getServerConfig } from "../config.server";
+import { prepareWithdrawal } from "./withdrawal.service";
 import { settleMobileMoneyDeposit } from "./mobile-money-reconciliation.server";
 import { hashPin, verifyPinHash, signTxAuthToken } from "../security.server";
 import { HODL_COMMITMENT_MONTHS, addHodlCommitmentMonths } from "../hodl-penalty";
@@ -556,23 +560,7 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       if (!tx) return err("Invoice not found", 404);
 
       if (tx.status === "pending" && tx.lightning_invoice) {
-        const blinkStatus = await getLightningInvoiceStatus(tx.lightning_invoice);
-        if (blinkStatus === "PAID") {
-          await execute(`UPDATE transactions SET status='confirmed',updated_at=NOW() WHERE id=$1`, [tx.id]);
-          if (tx.vault_id) await creditVault(payload.sub, tx.vault_id, Number(tx.amount_sats));
-          else await creditWallet(payload.sub, Number(tx.amount_sats));
-          await markScheduledContributionCompleted(tx.scheduled_contribution_id, Number(tx.amount_sats));
-          await execute(`INSERT INTO notifications(user_id,kind,title,body) VALUES($1,'deposit','Lightning deposit confirmed',$2)`,
-            [payload.sub, `Your deposit of ${tx.amount_sats} sats has arrived.`]);
-          await execute(`INSERT INTO activity_logs(user_id,action,title,meta) VALUES($1,'deposit',$2,$3)`,
-            [payload.sub, `${tx.amount_sats} sats deposited via Lightning`, "Lightning"]);
-          return json({ status: "confirmed", amountSats: Number(tx.amount_sats) });
-        }
-        if (blinkStatus === "EXPIRED") {
-          await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [tx.id]);
-          await markScheduledContributionFailed(tx.scheduled_contribution_id);
-          return json({ status: "failed", amountSats: Number(tx.amount_sats) });
-        }
+        return json(await reconcileLightningInvoice(paymentHash, payload.sub));
       }
       return json({ status: tx.status, amountSats: Number(tx.amount_sats) });
     }
@@ -582,9 +570,9 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
     if (path === "/mobile-money/deposit" && method === "POST") {
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
-      const { phone, amountSats, provider, vaultId, scheduledContributionId } = await bodyJson(request) as {
+      const { phone, amountSats, provider, vaultId, scheduledContributionId, requestId } = await bodyJson(request) as {
         phone: string; amountSats: number; provider: string; vaultId?: string;
-        scheduledContributionId?: string;
+        scheduledContributionId?: string; requestId: string;
       };
       if (!phone || !Number.isInteger(amountSats) || amountSats <= 0 || !provider) {
         return err("phone, whole-sat amountSats, provider required");
@@ -598,45 +586,8 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
         }
       }
 
-      const priceRow = await queryOne<{ price_zmw: number }>(
-        `SELECT price_zmw FROM btc_prices ORDER BY fetched_at DESC LIMIT 1`
-      );
-      const btcPriceZmw = priceRow ? Number(priceRow.price_zmw) : 40000;
-      const amountZmw = parseFloat(((amountSats / 100_000_000) * btcPriceZmw).toFixed(2));
-      const externalId = `ustack-deposit-${Date.now()}-${payload.sub.slice(0, 8)}`;
-
-      // vault_id must be a column (not only in metadata) — the Lipila webhook handler
-      // reads it via RETURNING to decide whether to credit the vault or main wallet.
-      const tx = await queryOne<{ id: string }>(
-        `INSERT INTO transactions(
-           user_id,type,amount_sats,status,method,vault_id,metadata,scheduled_contribution_id
-         )
-         VALUES($1,'deposit',$2,'pending','mobile_money',$3,$4,$5) RETURNING id`,
-        [payload.sub, amountSats, vaultId ?? null,
-         JSON.stringify({ phone, provider, amountZmw, externalId }), scheduledContributionId ?? null]
-      );
-
-      try {
-        // requestPayment expects LipilaPaymentRequest: { phone, amountZmw, externalId, narration? }
-        const result = await requestPayment({ phone, amountZmw, externalId,
-          narration: `UStack Bitcoin deposit via ${provider}` });
-
-        // Store the Lipila transactionId so the webhook can match this row
-        // via metadata->>'lipilaTransactionId' as a fallback lookup key
-        await execute(
-          `UPDATE transactions SET metadata=metadata || $1::jsonb WHERE id=$2`,
-          [JSON.stringify({ lipilaTransactionId: result.transactionId }), tx!.id]
-        );
-
-        return json({
-          ok: true, pending: true, amountSats, amountZmw,
-          transactionId: result.transactionId, txId: tx!.id,
-        });
-      } catch (e: unknown) {
-        await execute(`UPDATE transactions SET status='failed',updated_at=NOW() WHERE id=$1`, [tx!.id]);
-        await markScheduledContributionFailed(scheduledContributionId ?? null);
-        throw e;
-      }
+      return json(await createPaymentActions(getServerConfig(), paymentStore, prepareWithdrawal, validateScheduledContribution)
+        .mobileDeposit({ userId: payload.sub, phone, amountSats, provider, vaultId, scheduledContributionId, requestId }));
     }
 
     // Status polling — checks Lipila's live status and settles the deposit when confirmed.
@@ -672,22 +623,6 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       }
 
       try {
-        const lipilaStatus = (await getLipilaStatus(lipilaId)).status;
-
-        if (lipilaStatus === "PENDING") {
-          return json({ status: "pending", amountSats: Number(tx.amount_sats) });
-        }
-
-        if (lipilaStatus === "FAILED") {
-          await execute(
-            `UPDATE transactions SET status='failed', updated_at=NOW()
-             WHERE id=$1 AND status='pending'`,
-            [txId],
-          );
-          await markScheduledContributionFailed(tx.scheduled_contribution_id);
-          return json({ status: "failed", amountSats: Number(tx.amount_sats) });
-        }
-
         const settled = await settleMobileMoneyDeposit(tx, "[momo-status]");
         return json({ status: settled.status, amountSats: settled.amountSats });
       } catch (e) {

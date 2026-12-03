@@ -38,6 +38,7 @@ export function WithdrawSheet({
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
+  const [paymentPending, setPaymentPending] = useState(false);
 
   const [authPin, setAuthPin] = useState("");
   const [authError, setAuthError] = useState("");
@@ -75,6 +76,7 @@ export function WithdrawSheet({
     setAddress(""); setOnchainAddress(""); setPhone(""); setAmount(""); setError("");
     setAuthPin(""); setAuthError(""); setPendingAfterAuth(null);
     requestIdRef.current = null;
+    setPaymentPending(false);
   };
 
   const requireAuth = (after: "withdraw" | "warning") => {
@@ -161,6 +163,8 @@ export function WithdrawSheet({
     label === "Airtel" ? "airtel" : label === "MTN MoMo" ? "mtn" : "zamtel";
 
   const handleWithdraw = async () => {
+    if (withdrawFromVault.isPending || sendPayment.isPending || sendOnChain.isPending || momoWithdraw.isPending) return;
+    if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID();
     setError("");
     try {
       if (source === "vault" && vault) {
@@ -171,15 +175,19 @@ export function WithdrawSheet({
         }
         await withdrawFromVault.mutateAsync({ vaultId: vault.id, amountSats: Number(amount), requestId: requestIdRef.current });
       } else if (source === "balance" && method === "lightning") {
-        await sendPayment.mutateAsync({ paymentRequest: address.trim(), amountSats: Number(amount) });
+        const result = await sendPayment.mutateAsync({ paymentRequest: address.trim(), amountSats: Number(amount), requestId: requestIdRef.current });
+        setPaymentPending(result.status === "PENDING");
       } else if (source === "balance" && method === "onchain") {
-        await sendOnChain.mutateAsync({ address: onchainAddress.trim(), amountSats: Number(amount) });
+        const result = await sendOnChain.mutateAsync({ address: onchainAddress.trim(), amountSats: Number(amount), requestId: requestIdRef.current });
+        setPaymentPending(result.status === "PENDING");
       } else if (source === "balance" && method === "momo") {
-        await momoWithdraw.mutateAsync({
+        const result = await momoWithdraw.mutateAsync({
           phone: phone.startsWith("+") ? phone : `+260${phone}`,
           amountSats: Number(amount),
           provider: providerKey(provider),
+          requestId: requestIdRef.current,
         });
+        setPaymentPending(result.status === "PENDING");
       }
       setStep("done");
     } catch (e: unknown) {
@@ -195,7 +203,7 @@ export function WithdrawSheet({
     source: "Transfer", vault: "Select Vault", locked: vault?.name,
      amount: vaultContext ? vaultContext.name : (source === "balance" ? "Available Balance" : vault?.name),
      warning: vault?.type === "hodl" ? "HODL Tap-Out Confirmation" : "Early Transfer",
-     auth: "Authorize Transfer", done: "Transfer Sent",
+     auth: "Authorize Transfer", done: paymentPending ? "Transfer Pending" : "Transfer Confirmed",
   };
 
   return (
@@ -528,8 +536,8 @@ export function WithdrawSheet({
             <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }} className="w-20 h-20 rounded-full bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.82 0.17 140)" }}>
               <CheckCircle2 className="w-10 h-10" />
             </motion.div>
-            <div className="text-lg font-semibold">Transfer Initiated</div>
-            <div className="text-sm text-muted-foreground"><span className="text-foreground font-semibold">{fmtSats(receiveAmount)}</span> is on its way via {methodLabel}.</div>
+            <div className="text-lg font-semibold">{paymentPending ? "Transfer Pending" : "Transfer Confirmed"}</div>
+            <div className="text-sm text-muted-foreground">{paymentPending ? "We’re checking your payment. Your sats remain reserved; do not send it again." : <><span className="text-foreground font-semibold">{fmtSats(receiveAmount)}</span> transferred via {methodLabel}.</>}</div>
             <div className="w-full rounded-2xl glass p-4 text-left flex flex-col gap-2.5 text-xs text-muted-foreground">
               <div className="flex justify-between"><span>Source</span><span className="text-foreground font-medium">{source === "balance" ? "Available Balance" : vault?.name}</span></div>
               <div className="flex justify-between"><span>Method</span><span className="text-foreground font-medium">

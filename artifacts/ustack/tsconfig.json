@@ -16,6 +16,9 @@
   },
   "references": [
     {
+      "path": "../../lib/payment-safety"
+    },
+    {
       "path": "../../lib/api-client-react"
     }
   ]

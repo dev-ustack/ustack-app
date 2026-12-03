@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@workspace/payment-safety": "workspace:*",
     "@hookform/resolvers": "^5.4.0",
     "@lovable.dev/vite-tanstack-config": "^2.28.0",
     "@radix-ui/react-accordion": "^1.2.4",

@@ -18,7 +18,7 @@ export function getServerConfig() {
     mockReserveBlink: !process.env.RESERVE_BLINK_API_KEY,
     // Lipila (Mobile Money)
     lipilaApiKey: process.env.LIPILA_API_KEY,
-    lipilaBaseUrl: process.env.LIPILA_BASE_URL || "https://blz.lipila.io",
+    lipilaBaseUrl: process.env.LIPILA_BASE_URL || "https://api.lipila.dev",
     mockLipila: !process.env.LIPILA_API_KEY,
     lipilaWebhookSecret: process.env.LIPILA_WEBHOOK_SECRET,
     // CoinGecko

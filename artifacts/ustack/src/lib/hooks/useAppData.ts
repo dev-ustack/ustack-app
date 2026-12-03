@@ -232,7 +232,7 @@ export function useSendPayment() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { paymentRequest: string; amountSats: number }) =>
+    mutationFn: (vars: { paymentRequest: string; amountSats: number; requestId: string }) =>
       sendPayment({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["wallet"] });
@@ -245,7 +245,7 @@ export function useSendOnChainPayment() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { address: string; amountSats: number }) =>
+    mutationFn: (vars: { address: string; amountSats: number; requestId: string }) =>
       sendOnChainPayment({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["wallet"] });
@@ -271,7 +271,7 @@ export function useMobileMoneyDeposit() {
   return useMutation({
     mutationFn: (vars: {
       phone: string; amountSats: number; provider: "airtel" | "mtn" | "zamtel";
-      vaultId?: string; scheduledContributionId?: string;
+      vaultId?: string; scheduledContributionId?: string; requestId: string;
     }) =>
       mobileMoneySend({ data: { ...vars, token: token! } }),
     onSuccess: () => {
@@ -286,7 +286,7 @@ export function useMobileMoneyPayout() {
   const { token } = useAuth();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { phone: string; amountSats: number; provider: "airtel" | "mtn" | "zamtel" }) =>
+    mutationFn: (vars: { phone: string; amountSats: number; provider: "airtel" | "mtn" | "zamtel"; requestId: string }) =>
       mobileMoneyPayout({ data: { ...vars, token: token! } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["wallet"] });

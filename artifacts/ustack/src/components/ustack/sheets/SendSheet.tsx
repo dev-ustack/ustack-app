@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, Smartphone, CheckCircle2, ArrowLeft, ShieldCheck } from "lucide-react";
 import { Sheet } from "./Sheet";
@@ -26,6 +26,8 @@ export function SendSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [errMsg, setErrMsg] = useState("");
+  const [paymentPending, setPaymentPending] = useState(false);
+  const requestIdRef = useRef<string | null>(null);
 
   // Auth state
   const [authMode, setAuthMode] = useState<"biometric" | "pin">("biometric");
@@ -47,6 +49,8 @@ export function SendSheet({ open, onClose }: { open: boolean; onClose: () => voi
     setStep("form");
     setAddress(""); setPhone(""); setAmount(""); setErrMsg("");
     setAuthPin(""); setAuthError("");
+    requestIdRef.current = null;
+    setPaymentPending(false);
     onClose();
   };
 
@@ -65,13 +69,17 @@ export function SendSheet({ open, onClose }: { open: boolean; onClose: () => voi
   };
 
   const executeSend = async () => {
+    if (sendPaymentMut.isPending || momoPayoutMut.isPending) return;
+    if (!requestIdRef.current) requestIdRef.current = crypto.randomUUID();
     setErrMsg("");
     setStep("loading");
     try {
       if (method === "lightning") {
-        await sendPaymentMut.mutateAsync({ paymentRequest: address.trim(), amountSats: amtNum });
+        const result = await sendPaymentMut.mutateAsync({ paymentRequest: address.trim(), amountSats: amtNum, requestId: requestIdRef.current });
+        setPaymentPending(result.status === "PENDING");
       } else {
-        await momoPayoutMut.mutateAsync({ phone: phone.trim(), amountSats: amtNum, provider });
+        const result = await momoPayoutMut.mutateAsync({ phone: phone.trim(), amountSats: amtNum, provider, requestId: requestIdRef.current });
+        setPaymentPending(result.status === "PENDING");
       }
       setStep("done");
     } catch (e: unknown) {
@@ -233,9 +241,9 @@ export function SendSheet({ open, onClose }: { open: boolean; onClose: () => voi
             >
               <CheckCircle2 className="w-10 h-10" />
             </motion.div>
-            <div className="text-lg font-semibold">Payment Sent</div>
+            <div className="text-lg font-semibold">{paymentPending ? "Payment Pending" : "Payment Confirmed"}</div>
             <div className="text-sm text-muted-foreground leading-relaxed">
-              <span className="text-foreground font-semibold">{fmtSats(amtNum)}</span> sent via {method === "lightning" ? "Lightning" : "Mobile Money"}.
+              {paymentPending ? "We’re checking your payment. Your sats remain reserved; do not send it again." : <><span className="text-foreground font-semibold">{fmtSats(amtNum)}</span> sent via {method === "lightning" ? "Lightning" : "Mobile Money"}.</>}
             </div>
             <div className="w-full rounded-2xl glass p-4 text-left flex flex-col gap-2 text-xs text-muted-foreground">
               <div className="flex justify-between">

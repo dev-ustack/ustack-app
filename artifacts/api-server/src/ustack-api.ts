@@ -14,6 +14,7 @@ export function startUstackJobs() {
   startMobileMoneyReconciliation();
   startStackReminderScheduler();
   void recoverStuckWithdrawals().catch(err => logger.error({ err }, "Withdrawal recovery failed"));
+  setInterval(() => void recoverStuckWithdrawals().catch(() => logger.error("Withdrawal recovery unavailable")), 60_000);
 }
 
 // Keep the original Fetch API handlers, including raw webhook body verification.

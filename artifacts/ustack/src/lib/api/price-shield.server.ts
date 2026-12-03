@@ -7,6 +7,7 @@ import {
   shouldTriggerPriceShield,
 } from "../price-shield-math.ts";
 import { sendExpoPush } from "./stack-contributions.server.ts";
+import { validMarketSnapshot } from "@workspace/payment-safety";
 
 const SATS_PER_BTC = 100_000_000;
 const HISTORY_TOLERANCE_SECONDS = 90 * 60;
@@ -113,7 +114,8 @@ export async function fetchBlinkPriceSnapshot(now = new Date()): Promise<BlinkPr
   const observedAt = new Date(observedSeconds * 1000);
   for (const timestamp of [observedSeconds, realtimeZmw.timestamp, conversionZmw.timestamp]) {
     if (!Number.isFinite(Number(timestamp))
-      || Math.abs(now.getTime() - Number(timestamp) * 1000) > 10 * 60_000) {
+      || now.getTime() - Number(timestamp) * 1000 > 120_000
+      || Number(timestamp) * 1000 - now.getTime() > 30_000) {
       throw new Error("Blink's current price timestamp is stale");
     }
   }
@@ -168,6 +170,7 @@ type PriceShieldConfig = {
 };
 
 export async function evaluatePriceShield(snapshot: BlinkPriceSnapshot): Promise<void> {
+  if (!validMarketSnapshot(snapshot)) return;
   if (snapshot.change24hPct == null || snapshot.referencePriceUsd == null || snapshot.referenceAt == null) return;
   const change24hPct = snapshot.change24hPct;
 
