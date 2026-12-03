@@ -1,0 +1,23 @@
+kind = "web"
+previewPath = "/"
+title = "UStack"
+description = "UStack is the existing Bitcoin savings app, with Vaults, wallet management, security settings, and mobile-money tools. This web app preserves the current product for its users."
+version = "1.0.0"
+id = "artifacts/ustack"
+router = "path"
+
+[[services]]
+name = "web"
+paths = ["/"]
+localPort = 24415
+
+[services.development]
+run = "pnpm --filter @workspace/ustack run dev"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/ustack", "run", "build"]
+run = ["node", "artifacts/ustack/.output/server/index.mjs"]
+
+[services.env]
+PORT = "24415"
+BASE_PATH = "/"

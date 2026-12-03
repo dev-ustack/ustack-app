@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "UStack",
+    "slug": "ustack-app",
+    "owner": "ps_zm",
+    "extra": {
+      "eas": {
+        "projectId": "c55efe6f-973b-4fc2-9f1f-446cd0f0051d"
+      }
+    },
+    "version": "1.0.0",
+    "icon": "./assets/ustack-mark.png",
+    "orientation": "portrait",
+    "scheme": "ustack",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#102040",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.ustack.bitcoin",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "UStack uses Face ID to secure access to your Bitcoin savings vault."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/ustack-mark.png",
+        "backgroundColor": "#231739"
+      },
+      "package": "app.ustack.bitcoin",
+      "softwareKeyboardLayoutMode": "pan",
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/ustack-mark.png",
+          "imageWidth": 112,
+          "backgroundColor": "#102040",
+          "resizeMode": "contain"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "UStack uses Face ID to secure access to your Bitcoin savings vault."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#F36C00",
+          "defaultChannel": "default",
+          "enableBackgroundRemoteNotifications": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

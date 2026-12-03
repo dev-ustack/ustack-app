@@ -1,67 +1,29 @@
-modules = ["nodejs-22", "web", "nix", "postgresql-16", "python-base-3.13"]
-[agent]
-expertMode = true
-stack = "BEST_EFFORT_FALLBACK"
+modules = ["nodejs-24", "postgresql-16"]
 
-[nix]
-channel = "stable-25_05"
+[deployment]
+router = "application"
+deploymentTarget = "autoscale"
+
+[deployment.postBuild]
+args = ["pnpm", "store", "prune"]
+env = { "CI" = "true" }
 
 [workflows]
 runButton = "Project"
 
-[[workflows.workflow]]
-name = "Project"
-mode = "parallel"
-author = "agent"
+[agent]
+stack = "PNPM_WORKSPACE"
+expertMode = true
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Start application"
-
-[[workflows.workflow]]
-name = "Start application"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "webview"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm install && npm run dev"
-waitForPort = 5000
-
-[[workflows.workflow]]
-name = "Start mobile"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "webview"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "cd mobile && npm install && npx expo start --port 8081"
-waitForPort = 8081
-
-[[ports]]
-localPort = 5000
-externalPort = 80
-
-[[ports]]
-localPort = 5001
-externalPort = 3001
-
-[[ports]]
-localPort = 8081
-externalPort = 8081
-
-[deployment]
-deploymentTarget = "autoscale"
-run = ["node", "server-prod.mjs"]
-build = ["npm", "run", "build"]
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 20000
 
 [userenv]
 
 [userenv.shared]
 BLINK_WALLET_ID = "b19efb12-40a9-4c5c-86b9-81aa9610b68c"
 RESERVE_BLINK_WALLET_ID = "424488ee-48a1-476a-957d-51b97bdd4c0e"
-# RESEND_API_KEY and JWT_SECRET are stored as Replit Secrets (not plain env vars)
+
+[nix]
+channel = "stable-25_05"

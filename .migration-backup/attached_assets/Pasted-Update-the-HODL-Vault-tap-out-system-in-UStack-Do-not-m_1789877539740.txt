@@ -1,0 +1,135 @@
+Update the HODL Vault tap-out system in UStack.
+
+Do not modify Stack behavior.
+
+The HODL Vault is the long-term locked Bitcoin savings Vault. Users can choose one of five commitment periods:
+
+Three months.
+
+Six months.
+
+Twelve months.
+
+Eighteen months.
+
+Twenty-four months.
+
+The tap-out penalty must use ONE universal mathematical formula for all five commitment periods.
+
+Do NOT create a separate penalty table for three months, six months, twelve months, eighteen months, and twenty-four months.
+
+The same formula must apply regardless of the selected commitment period.
+
+The proposed penalty formula is:
+
+Penalty Percentage = 50% × (1 - Progress) ^ 1.5
+
+Where Progress is:
+
+Elapsed commitment time / Total selected commitment time.
+
+Progress must be capped between zero and one.
+
+At the beginning of the HODL commitment:
+
+Progress = 0
+
+Penalty = 50%
+
+At maturity:
+
+Progress = 1
+
+Penalty = 0%
+
+The penalty should therefore continuously decline as the HODL commitment progresses.
+
+Examples for a K5,000 amount being fully tapped out:
+
+At the beginning, the penalty is 50%, meaning K2,500 penalty and K2,500 received.
+
+At 25% progress, the penalty is approximately 32.5%, meaning approximately K1,624 penalty and K3,376 received.
+
+At 50% progress, the penalty is approximately 17.7%, meaning approximately K884 penalty and K4,116 received.
+
+At 75% progress, the penalty is approximately 6.25%, meaning K312.50 penalty and K4,687.50 received.
+
+At 100% progress, the penalty is 0%, meaning the user receives the full K5,000.
+
+The same formula applies to every HODL duration.
+
+For example, 50% progress means approximately one and a half months into a three-month HODL, three months into a six-month HODL, six months into a twelve-month HODL, nine months into an eighteen-month HODL, or twelve months into a twenty-four-month HODL.
+
+The calculation must use the exact elapsed time rather than only whole months, so the penalty changes smoothly over time.
+
+The penalty must apply ONLY to the amount the user is actually tapping out.
+
+For example, if a HODL contains K10,000 and the user chooses to tap out K4,000, calculate the penalty against K4,000, not the entire K10,000.
+
+The user must see the calculation before confirming the tap-out.
+
+The tap-out confirmation screen should clearly show:
+
+Current HODL balance.
+
+Amount being tapped out.
+
+Current commitment period.
+
+Commitment start date.
+
+Maturity date.
+
+Elapsed progress.
+
+Current penalty percentage.
+
+Penalty amount.
+
+Amount the user will receive after the penalty.
+
+The user must explicitly confirm the tap-out.
+
+Do not hide the penalty.
+
+Do not apply a penalty after the HODL reaches maturity.
+
+At maturity, the penalty must be exactly zero.
+
+Use the existing HODL transaction and withdrawal architecture where possible.
+
+The penalty must be recorded as a separate transaction/accounting event so it is auditable.
+
+The Vault balance must only be reduced according to the actual confirmed tap-out transaction.
+
+Do not mark a tap-out as successful before the underlying withdrawal is successfully completed.
+
+Handle rounding consistently and safely so the user cannot exploit fractional amounts to bypass the penalty.
+
+Prevent negative balances.
+
+Prevent tapping out more than the available balance.
+
+Prevent a maturity-time calculation from accidentally charging a penalty because of timestamp or rounding errors.
+
+Do not change Stack contribution schedules.
+
+Do not change PriceShield.
+
+Do not change the existing HODL commitment periods.
+
+First inspect the current HODL implementation and reuse the existing models, transaction system, withdrawal flow, and UI wherever possible.
+
+After implementation, test the formula with K5,000 at the beginning, 25%, 50%, 75%, and 100% progress.
+
+Also test every commitment period: three months, six months, twelve months, eighteen months, and twenty-four months.
+
+Confirm that the formula itself is identical for all five periods and that only the elapsed time changes.
+
+Test partial tap-outs as well as full tap-outs.
+
+Test maturity exactly and immediately after maturity.
+
+Test rounding, insufficient balance, duplicate requests, failed withdrawals, and repeated tap-out attempts.
+
+Do not introduce a second penalty formula or hard-coded penalty tables.
