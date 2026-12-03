@@ -79,12 +79,6 @@ export function AppShell() {
   }, [lock]);
 
   useEffect(() => {
-    if (!loading && !isAuthenticated) {
-      nav({ to: "/auth" });
-    }
-  }, [loading, isAuthenticated, nav]);
-
-  useEffect(() => {
     if (!security) return;
     if (!security.pinEnabled && !security.biometricEnabled) {
       setLocked(false);
@@ -111,14 +105,14 @@ export function AppShell() {
   }, [locked, lock, resetInactivityTimer]);
 
   const openVault = (v: Vault) => { setActiveVault(v); setSheet("vaultDetail"); };
-  const logout = () => { authLogout(); nav({ to: "/welcome" }); };
+  const logout = () => { authLogout(); nav({ to: "/auth", replace: true }); };
 
   if (loading || !isAuthenticated) return null;
 
   if (locked && security && (security.pinEnabled || security.biometricEnabled)) {
     return (
-      <div className="min-h-screen w-full bg-background flex items-center justify-center md:p-8">
-        <div className="relative w-full md:w-[420px] md:h-[860px] h-screen md:rounded-[3rem] overflow-hidden md:border md:border-white/10 md:shadow-float bg-background">
+      <div className="min-h-[100dvh] w-full bg-background flex items-center justify-center">
+        <div className="relative min-h-[100dvh] w-full overflow-hidden bg-background">
           <AppLock onUnlocked={unlock} />
         </div>
       </div>
@@ -145,10 +139,9 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-background flex items-center justify-center md:p-8 relative overflow-hidden">
+    <div className="min-h-[100dvh] w-full bg-background relative">
 
-      {/* phone container */}
-      <div className="relative w-full md:w-[420px] md:h-[860px] h-[100dvh] md:rounded-[3rem] overflow-hidden md:border md:border-white/10 md:shadow-float bg-background">
+      <div className="relative h-[100dvh] w-full overflow-hidden bg-background">
         {user && (
           <WebAlertBanner
             key={user.id}
@@ -176,10 +169,12 @@ export function AppShell() {
             <button aria-label="Close menu" onClick={() => setDrawerOpen(false)} className="absolute inset-0 z-50" />
           )}
 
-          <div className="relative h-full flex flex-col">
-            <TopBar onMenu={() => setDrawerOpen(true)} onBell={() => setSheet("notifications")} />
+          <div className="relative h-full min-h-0 flex flex-col">
+            <div className="mx-auto w-full max-w-[84rem]">
+              <TopBar onMenu={() => setDrawerOpen(true)} onBell={() => setSheet("notifications")} />
+            </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar pb-32">
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-32">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={tab}
@@ -187,6 +182,7 @@ export function AppShell() {
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: -24 }}
                   transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+                  className="mx-auto w-full max-w-6xl"
                 >
                   {tab === "home" && (
                     <HomeScreen

@@ -9,6 +9,14 @@ The identity should feel like a modern financial technology platform: trustworth
 
 The official slogan is “USTACK. Because Money Matters.”
 
+The user owns `ustack.site` through Namecheap and wants it connected to the UStack web app. Ownership does not mean the domain is already connected or published.
+
 **Why:** The user established these as UStack's official brand colors and design direction.
 
 **How to apply:** Keep future web and mobile visual changes consistent with this palette and slogan. Preserve meaningful semantic colors for gains, losses, and status indicators.
+
+The web app should be responsive on desktop and mobile, with priority on mobile. Avoid unnecessary blank space, and keep primary actions—especially PIN submission—reachable without scrolling through empty spacing. Present errors as clear, readable feedback, including the actual remaining PIN attempts when the server provides them.
+
+**Why:** The user specifically requested mobile-focused responsive layouts, less wasted spacing, and nicer wrong-PIN and other error messages.
+
+**How to apply:** Check short phone viewports and error states as well as normal desktop sizes. Preserve the server's security limits and never invent an attempts-remaining count.

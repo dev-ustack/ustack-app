@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { useUpdateStackVault } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
 import { formatStackFrequency, type StackContributionFrequency } from "@/lib/stack-schedule";
@@ -117,11 +118,11 @@ export function EditStackPlanSheet({
         <p className="text-xs text-muted-foreground leading-relaxed">
           {formatStackFrequency(frequency, frequency === "daily" ? null : scheduledDay)} reminders only notify you. UStack never automatically pulls funds.
         </p>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <ErrorNotice message={error} />}
         <button
           onClick={save}
           disabled={updateVault.isPending}
-          className="w-full bg-primary text-primary-foreground rounded-2xl py-4 font-semibold disabled:opacity-60"
+          className="sticky bottom-0 w-full bg-primary text-primary-foreground rounded-2xl py-4 font-semibold disabled:opacity-60"
         >
           {updateVault.isPending ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : "Save Stack plan"}
         </button>

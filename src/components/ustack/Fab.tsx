@@ -6,20 +6,20 @@ const actions = [
   {
     label: "New Vault",
     Icon: Layers,
-    bg: "oklch(0.52 0.22 290)",
-    shadow: "oklch(0.52 0.22 290 / 45%)",
+    bg: "var(--card-elev)",
+    shadow: "rgb(11 41 69 / 45%)",
   },
   {
     label: "Add Sats",
     Icon: Zap,
-    bg: "oklch(0.58 0.20 148)",
-    shadow: "oklch(0.58 0.20 148 / 45%)",
+    bg: "var(--primary)",
+    shadow: "rgb(243 108 0 / 35%)",
   },
   {
     label: "Transfer",
     Icon: ArrowLeftRight,
-    bg: "oklch(0.65 0.21 38)",
-    shadow: "oklch(0.65 0.21 38 / 45%)",
+    bg: "var(--card-elev)",
+    shadow: "rgb(11 41 69 / 45%)",
   },
 ] as const;
 
@@ -32,13 +32,13 @@ export function Fab({ onCreateVault, onAddFunds, onWithdraw }: {
 
   const handlers = [onCreateVault, onAddFunds, onWithdraw];
 
-  const radius = 112;
+  const radius = 96;
   const startDeg = -150;
   const endDeg = -30;
   const step = (endDeg - startDeg) / (actions.length - 1);
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-6 z-50 flex justify-center">
+    <div className="pointer-events-none absolute inset-x-0 bottom-[max(env(safe-area-inset-bottom),1rem)] z-50 flex justify-center">
       <div className="pointer-events-auto relative">
 
         <AnimatePresence>

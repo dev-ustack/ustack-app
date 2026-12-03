@@ -26,12 +26,14 @@ function Splash() {
     <PhoneFrame>
       <div className="h-full min-h-screen md:min-h-[860px] flex flex-col items-center justify-center gap-8 bg-background">
         <motion.img
-          src="/brand/ustack-logo-animation.gif"
+          src="/brand/ustack-logo-animation-transparent.webp"
           alt="UStack logo animation"
+          width={640}
+          height={360}
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5 }}
-          className="w-full max-w-[360px] rounded-2xl object-contain"
+          className="w-full max-w-[360px] object-contain"
         />
         <motion.div
           initial={{ opacity: 0, y: 12 }}

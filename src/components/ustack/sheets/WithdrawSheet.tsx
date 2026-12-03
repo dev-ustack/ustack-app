@@ -6,6 +6,7 @@ import {
   ClipboardPaste, X as XIcon, Loader2, Link2, ShieldCheck
 } from "lucide-react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { fmtSats, type Vault } from "@/lib/ustack-data";
 import { useCurrency } from "@/lib/currency-context";
 import { useWallet, useVaults, useWithdrawFromVault, useSendPayment, useSendOnChainPayment, useEstimateOnChainFee, useBtcPrice, useVerifyPin, useSecurityStatus, useMobileMoneyPayout } from "@/lib/hooks/useAppData";
@@ -288,7 +289,7 @@ export function WithdrawSheet({
                 <span className="text-xs text-muted-foreground">Days remaining</span>
                 <span className="text-sm font-semibold">{vault.daysRemaining} days</span>
               </div>
-              <p className="text-xs text-muted-foreground">That's the point. Future you will be grateful. 🔐</p>
+              <p className="text-xs text-muted-foreground">That's the point. Future you will be grateful.</p>
             </div>
             <button onClick={vaultContext ? reset : () => setStep("vault")} className="mt-5 w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl">Got it, Keep Hodling</button>
           </motion.div>
@@ -335,8 +336,8 @@ export function WithdrawSheet({
                   </div>
                   <AmountField amount={amount} setAmount={setAmount} maxAmount={maxAmount} />
                   {isEarly && <EarlyWarningBadge pct={pct} penaltyPct={penaltyPct} />}
-                  {error && <p className="text-sm text-destructive text-center">{error}</p>}
-                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
+                  {error && <ErrorNotice message={error} />}
+                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`sticky bottom-0 w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : "Continue"}
                   </button>
                 </motion.div>
@@ -381,12 +382,12 @@ export function WithdrawSheet({
                   )}
 
                   {isEarly && <EarlyWarningBadge pct={pct} penaltyPct={penaltyPct} />}
-                  {error && <p className="text-sm text-destructive text-center">{error}</p>}
+                  {error && <ErrorNotice message={error} />}
 
                   <button
                     disabled={!canContinue() || isPending}
                     onClick={() => requireAuth(isEarly ? "warning" : "withdraw")}
-                    className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}
+                    className={`sticky bottom-0 w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}
                   >
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : <><Smartphone className="w-4 h-4" /> Send to Mobile Money</>}
                   </button>
@@ -432,8 +433,8 @@ export function WithdrawSheet({
                   </div>
                   <AmountField amount={amount} setAmount={setAmount} maxAmount={maxAmount} />
                   {isEarly && <EarlyWarningBadge pct={pct} penaltyPct={penaltyPct} />}
-                  {error && <p className="text-sm text-destructive text-center">{error}</p>}
-                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
+                  {error && <ErrorNotice message={error} />}
+                  <button disabled={!canContinue() || isPending} onClick={() => requireAuth(isEarly ? "warning" : "withdraw")} className={`sticky bottom-0 w-full font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2 ${isEarly ? "bg-primary/20 text-primary border border-primary/30" : "bg-primary text-primary-foreground"}`}>
                     {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : isEarly ? `Tap Out (${penaltyPct}% fee)` : "Continue"}
                   </button>
                 </motion.div>
@@ -511,7 +512,7 @@ export function WithdrawSheet({
                 )}
               </div>
             </div>
-            {error && <p className="mt-3 text-sm text-destructive text-center">{error}</p>}
+            {error && <ErrorNotice message={error} className="mt-3" />}
             <div className="mt-5 flex gap-3">
               <button onClick={() => setStep("amount")} className="flex-1 glass py-4 rounded-2xl font-semibold text-sm">Stay the course</button>
               <button disabled={isPending} onClick={handleWithdraw} className="flex-1 bg-primary/20 text-primary border border-primary/30 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-40">

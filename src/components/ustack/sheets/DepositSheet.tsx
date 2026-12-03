@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { fmtSats, satsToZMW, BTC_PRICE_ZMW, type Vault } from "@/lib/ustack-data";
 import { useCurrency } from "@/lib/currency-context";
 import { useVaults, useMobileMoneyDeposit, useCreateInvoice, useCheckInvoiceStatus, useCheckMomoStatus } from "@/lib/hooks/useAppData";
@@ -275,7 +276,7 @@ export function DepositSheet({
               })}
             </div>
 
-            {error && <p className="mb-3 text-sm text-destructive text-center">{error}</p>}
+            {error && <ErrorNotice message={error} className="mb-3" />}
 
             <AnimatePresence mode="wait">
               {tab === "momo" ? (
@@ -334,8 +335,6 @@ export function DepositSheet({
                     </div>
                   </div>
 
-                  {error && <p className="text-sm text-destructive text-center">{error}</p>}
-
                   <div className="rounded-xl bg-white/5 border border-white/8 px-4 py-3 flex items-start gap-2">
                     <Smartphone className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-0.5" />
                     <p className="text-xs text-muted-foreground">You'll receive a USSD prompt on your phone. Approve it to complete the deposit.</p>
@@ -344,7 +343,7 @@ export function DepositSheet({
                   <button
                     disabled={!canConfirm() || momoDeposit.isPending}
                     onClick={confirm}
-                    className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40"
+                    className="sticky bottom-0 w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40"
                   >
                     {momoDeposit.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Smartphone className="w-4 h-4" /> Send USSD Prompt</>}
                   </button>
@@ -364,7 +363,7 @@ export function DepositSheet({
                             <div className="mt-1 text-center text-xs font-medium text-foreground/70 tabular-nums">{fmtValue(Number(lnAmount), priceZmw)}</div>
                           )}
                         </div>
-                        <button disabled={!lnAmount || Number(lnAmount) <= 0 || createInvoice.isPending} onClick={handleGenerateInvoice} className="w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40">
+                        <button disabled={!lnAmount || Number(lnAmount) <= 0 || createInvoice.isPending} onClick={handleGenerateInvoice} className="sticky bottom-0 w-full flex items-center justify-center gap-2 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40">
                           {createInvoice.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <><QrCode className="w-4 h-4" /> Generate Invoice</>}
                         </button>
                       </motion.div>

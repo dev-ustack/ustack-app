@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowLeft, ShieldCheck, ChevronRight } from "lucide-react";
 import { PhoneFrame } from "@/components/ustack/PhoneFrame";
 import { Logo } from "@/components/ustack/Logo";
+import { ErrorNotice } from "@/components/ustack/ErrorNotice";
 import { requestOtp, verifyOtp } from "@/lib/api/auth.functions";
 import { useAuth } from "@/lib/context/auth-context";
 
@@ -53,7 +54,7 @@ function Signup() {
       const res = await verifyOtp({ data: { email, code, username: username.trim() } });
       login(res.accessToken, res.refreshToken, res.user);
       setStep("done");
-      setTimeout(() => nav({ to: "/app" }), 1600);
+      nav({ to: "/app", replace: true });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Invalid code");
     } finally {
@@ -64,7 +65,7 @@ function Signup() {
   if (step === "done") {
     return (
       <PhoneFrame>
-        <div className="h-full flex flex-col items-center justify-center gap-6 bg-background">
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-6 bg-background">
           <motion.div initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 180, damping: 14 }}>
             <div className="w-28 h-28 rounded-full bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.86 0.13 160)" }}>
               <ShieldCheck className="w-14 h-14" />
@@ -81,13 +82,13 @@ function Signup() {
 
   return (
     <PhoneFrame>
-      <div className="h-full flex flex-col bg-background">
-        <div className="flex flex-col flex-1 px-7 pt-12 pb-10">
+        <div className="min-h-[100dvh] flex flex-col bg-background">
+        <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
           <button onClick={goBack} className="w-10 h-10 rounded-full glass flex items-center justify-center self-start">
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 mt-8">
+          <div className="flex items-center gap-3 mt-5">
             <Logo size={36} showText />
           </div>
 
@@ -108,23 +109,23 @@ function Signup() {
           <AnimatePresence mode="wait">
             {step === "details" && (
               <motion.div key="details" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28 }} className="flex flex-col flex-1">
-                <div className="mt-6">
+                <div className="mt-4">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Create your<br />account</h1>
                   <p className="mt-2 text-muted-foreground text-sm">Minimal data. Maximum privacy.</p>
                 </div>
-                <div className="mt-8 flex flex-col gap-4">
+                <div className="mt-5 flex flex-col gap-3">
                   <Field label="Username" placeholder="@yourname" value={username} onChange={setUsername} />
                   <Field label="Email address" placeholder="you@example.com" value={email} onChange={setEmail} type="email" />
                 </div>
                 <div className="mt-5 glass rounded-2xl p-4 text-xs text-muted-foreground leading-relaxed">
                   We never sell your data. No aggressive KYC, just what's needed to keep your stack safe.
                 </div>
-                {error && <p className="mt-3 text-sm text-destructive text-center">{error}</p>}
-                <div className="flex-1" />
+                {error && <ErrorNotice message={error} className="mt-3" />}
+                <div className="h-5 shrink-0" />
                 <button
                   onClick={handleSendOtp}
                   disabled={!username || !email || loading}
-                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : <><span>Continue</span><ChevronRight className="w-4 h-4" /></>}
                 </button>
@@ -175,7 +176,7 @@ function Signup() {
                   ))}
                 </div>
 
-                {error && <p className="mt-4 text-sm text-destructive text-center">{error}</p>}
+                {error && <ErrorNotice message={error} className="mt-4" />}
 
                 <div className="mt-4 text-center">
                   <button
@@ -187,12 +188,12 @@ function Signup() {
                   </button>
                 </div>
 
-                <div className="flex-1" />
+                <div className="h-5 shrink-0" />
 
                 <button
                   onClick={handleVerify}
                   disabled={otp.some((v) => !v) || loading}
-                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
+                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : <><span>Verify & Create Account</span><ChevronRight className="w-4 h-4" /></>}
                 </button>

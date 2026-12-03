@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Lock, TrendingUp, ChevronRight, ChevronLeft, ShieldCheck, Sparkles, Clock, Loader2 } from "lucide-react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { useCreateVault } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
 import { ACCENT_COLORS, VAULT_ACCENTS, VAULT_ICONS, VaultIcon } from "@/lib/vault-theme";
@@ -163,7 +164,7 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                   ))}
                 </div>
               </div>
-              {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+              {error && <ErrorNotice message={error} className="mt-3" />}
             </div>
           )}
 
@@ -327,13 +328,13 @@ export function CreateVaultSheet({ open, onClose, onDeposit }: { open: boolean; 
                       : "Your plan only sends reminders. Contributions move into this Vault only after you confirm a deposit."}
                 </p>
               </div>
-              {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
+              {error && <ErrorNotice message={error} className="mt-3" />}
             </div>
           )}
         </motion.div>
       </AnimatePresence>
 
-      <div className="mt-8 flex gap-3">
+      <div className="sticky bottom-0 mt-5 flex gap-3 bg-gradient-to-t from-[var(--card)] via-[var(--card)] to-transparent pt-3 pb-[max(env(safe-area-inset-bottom),0.25rem)]">
         {step > 0 && (
           <button onClick={prev} className="w-14 h-14 rounded-2xl glass flex items-center justify-center">
             <ChevronLeft className="w-5 h-5" />

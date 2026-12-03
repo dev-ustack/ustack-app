@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Zap, Smartphone, CheckCircle2, AlertCircle, ArrowLeft, ShieldCheck } from "lucide-react";
+import { Zap, Smartphone, CheckCircle2, ArrowLeft, ShieldCheck } from "lucide-react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { fmtSats } from "@/lib/ustack-data";
 import { useCurrency } from "@/lib/currency-context";
 import { useWallet, useSendPayment, useMobileMoneyPayout, useBtcPrice, useSecurityStatus, useVerifyPin } from "@/lib/hooks/useAppData";
@@ -162,10 +163,7 @@ export function SendSheet({ open, onClose }: { open: boolean; onClose: () => voi
                   </div>
 
                   {step === "error" && errMsg && (
-                    <div className="mt-4 rounded-xl bg-destructive/10 border border-destructive/20 px-4 py-3 flex items-center gap-2 text-sm text-destructive">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      {errMsg}
-                    </div>
+                    <ErrorNotice message={errMsg} className="mt-4" />
                   )}
 
                   <button

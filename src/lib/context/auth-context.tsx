@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { getMe } from "@/lib/api/auth.functions";
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getMe, logout as revokeSession } from "@/lib/api/auth.functions";
+import { clearStoredSession, readStoredSession, SESSION_HEARTBEAT_MS, SESSION_KEYS } from "@/lib/web-session";
 
 export interface AuthUser {
   id: string;
@@ -37,19 +39,45 @@ const AuthContext = createContext<AuthContextValue>({
   isAuthenticated: false,
 });
 
-const STORAGE_KEY_TOKEN = "ustack_token";
-const STORAGE_KEY_REFRESH = "ustack_refresh";
+const SIGNED_OUT: AuthState = {
+  user: null, profile: null, token: null, refreshToken: null, loading: false,
+};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<AuthState>({
-    user: null, profile: null,
-    token: null, refreshToken: null,
-    loading: true,
-  });
+  const queryClient = useQueryClient();
+  const generation = useRef(0);
+  const activeSession = useRef<{ token: string; refreshToken: string } | null>(null);
+  const [state, setState] = useState<AuthState>({ ...SIGNED_OUT, loading: true });
+
+  const logout = useCallback(() => {
+    const refreshToken = localStorage.getItem(SESSION_KEYS.refresh);
+    generation.current++;
+    activeSession.current = null;
+    clearStoredSession(localStorage);
+    queryClient.clear();
+    setState(SIGNED_OUT);
+    // Clearing this browser's credentials must work even when it is offline.
+    if (refreshToken) void revokeSession({ data: { refreshToken } }).catch(() => {});
+  }, [queryClient]);
+
+  const isCurrentSession = useCallback((version: number, token: string, refreshToken: string) => {
+    const stored = readStoredSession(localStorage);
+    return generation.current === version && stored.status === "valid" &&
+      stored.token === token && stored.refreshToken === refreshToken;
+  }, []);
 
   const applyToken = useCallback(async (token: string, refreshToken: string) => {
+    const version = ++generation.current;
+    activeSession.current = { token, refreshToken };
+    queryClient.clear();
+    setState({ ...SIGNED_OUT, loading: true });
     try {
       const data = await getMe({ data: { token } });
+      // A late request must not restore an expired/logged-out/replaced account.
+      if (!isCurrentSession(version, token, refreshToken)) {
+        if (generation.current === version) logout();
+        return;
+      }
       setState({
         user: data.user as AuthUser,
         profile: data.profile as AuthProfile,
@@ -58,42 +86,89 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading: false,
       });
     } catch {
-      localStorage.removeItem(STORAGE_KEY_TOKEN);
-      localStorage.removeItem(STORAGE_KEY_REFRESH);
-      setState({ user: null, profile: null, token: null, refreshToken: null, loading: false });
+      if (generation.current === version) logout();
     }
-  }, []);
+  }, [isCurrentSession, logout, queryClient]);
 
   useEffect(() => {
-    const token = localStorage.getItem(STORAGE_KEY_TOKEN);
-    const refresh = localStorage.getItem(STORAGE_KEY_REFRESH);
-    if (token && refresh) {
-      applyToken(token, refresh);
-    } else {
-      setState((s) => ({ ...s, loading: false }));
-    }
-  }, [applyToken]);
+    const checkSession = () => {
+      const stored = readStoredSession(localStorage);
+      if (stored.status !== "valid") {
+        if (activeSession.current || localStorage.getItem(SESSION_KEYS.token) ||
+          localStorage.getItem(SESSION_KEYS.refresh)) logout();
+        else setState(SIGNED_OUT);
+        return;
+      }
+      if (activeSession.current?.token !== stored.token ||
+        activeSession.current.refreshToken !== stored.refreshToken) {
+        void applyToken(stored.token, stored.refreshToken);
+      }
+      // Never refresh the timestamp before checking it, or returning would
+      // silently revive an expired session. Hidden tabs cannot keep it alive.
+      if (document.visibilityState !== "hidden") {
+        localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+      }
+    };
+    const rememberDeparture = () => {
+      if (readStoredSession(localStorage).status === "valid") {
+        localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") rememberDeparture();
+      else checkSession();
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea === localStorage &&
+        (event.key === null || event.key === SESSION_KEYS.refresh ||
+          (event.key === SESSION_KEYS.token && event.newValue === null))) {
+        // Login writes refresh last. Do not read the half-written credential
+        // pair when another tab receives the access-token write first.
+        checkSession();
+      }
+    };
+    checkSession();
+    const heartbeat = window.setInterval(checkSession, SESSION_HEARTBEAT_MS);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", rememberDeparture);
+    window.addEventListener("pageshow", checkSession);
+    window.addEventListener("focus", checkSession);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", rememberDeparture);
+      window.removeEventListener("pageshow", checkSession);
+      window.removeEventListener("focus", checkSession);
+      window.removeEventListener("storage", onStorage);
+      generation.current++;
+      activeSession.current = null;
+    };
+  }, [applyToken, logout]);
 
   const login = useCallback((accessToken: string, refreshToken: string, user: AuthUser) => {
-    localStorage.setItem(STORAGE_KEY_TOKEN, accessToken);
-    localStorage.setItem(STORAGE_KEY_REFRESH, refreshToken);
-    setState((s) => ({ ...s, user, token: accessToken, refreshToken, loading: false }));
+    const version = ++generation.current;
+    localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+    localStorage.setItem(SESSION_KEYS.token, accessToken);
+    localStorage.setItem(SESSION_KEYS.refresh, refreshToken);
+    activeSession.current = { token: accessToken, refreshToken };
+    queryClient.clear();
+    setState({ ...SIGNED_OUT, user, token: accessToken, refreshToken, loading: false });
     getMe({ data: { token: accessToken } }).then((data) => {
-      setState((s) => ({ ...s, profile: data.profile as AuthProfile }));
+      if (isCurrentSession(version, accessToken, refreshToken)) {
+        setState((s) => ({ ...s, profile: data.profile as AuthProfile }));
+      }
     }).catch(() => {});
-  }, []);
-
-  const logout = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY_TOKEN);
-    localStorage.removeItem(STORAGE_KEY_REFRESH);
-    setState({ user: null, profile: null, token: null, refreshToken: null, loading: false });
-  }, []);
+  }, [isCurrentSession, queryClient]);
 
   const refreshProfile = useCallback(async () => {
     if (!state.token) return;
+    const version = generation.current;
     const data = await getMe({ data: { token: state.token } });
-    setState((s) => ({ ...s, profile: data.profile as AuthProfile }));
-  }, [state.token]);
+    if (state.refreshToken && isCurrentSession(version, state.token, state.refreshToken)) {
+      setState((s) => ({ ...s, profile: data.profile as AuthProfile }));
+    }
+  }, [state.token, state.refreshToken, isCurrentSession]);
 
   return (
     <AuthContext.Provider value={{

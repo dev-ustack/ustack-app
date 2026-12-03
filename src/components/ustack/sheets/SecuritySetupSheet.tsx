@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShieldCheck, Fingerprint, Check, ArrowLeft, Lock, AlertCircle, Loader2 } from "lucide-react";
+import { ShieldCheck, Fingerprint, Check, ArrowLeft, Lock, Loader2 } from "lucide-react";
 import { Sheet } from "./Sheet";
+import { ErrorNotice } from "../ErrorNotice";
 import { PinPad } from "../PinPad";
 import { useSetupPin, useChangePin, useSetBiometric, useSecurityStatus } from "@/lib/hooks/useAppData";
 import { isNative, isBiometricAvailable, registerWebBiometric, tryBiometricAuth, hapticSuccess } from "@/lib/native";
@@ -262,14 +263,9 @@ export function SecuritySetupSheet({ open, onClose, mode = "setup", startAt = "p
                   </p>
                 </div>
 
-                {bioError && (
-                  <div className="flex items-start gap-2 rounded-xl bg-destructive/10 border border-destructive/20 px-4 py-3 text-sm text-destructive w-full text-left">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    {bioError}
-                  </div>
-                )}
+                {bioError && <ErrorNotice message={bioError} className="w-full" />}
 
-                <div className="flex flex-col gap-3 w-full mt-1">
+                <div className="sticky bottom-0 flex flex-col gap-3 w-full mt-1 bg-gradient-to-t from-[var(--card)] via-[var(--card)] to-transparent pt-3 pb-1">
                   {security?.biometricEnabled ? (
                     <>
                       <button

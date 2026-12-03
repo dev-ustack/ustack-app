@@ -42,9 +42,9 @@ function NavBtn({ id, Icon, label, active, onClick }: { id: Tab; Icon: typeof Ho
 
 export function BottomNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
   return (
-    <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)]">
+    <div className="absolute bottom-[max(env(safe-area-inset-bottom),0.75rem)] left-1/2 -translate-x-1/2 z-30 w-[min(42rem,calc(100%-1.25rem))]">
       <div
-        className="glass-strong relative flex items-center rounded-full px-2 py-2"
+        className="glass-strong relative flex items-center rounded-full px-1.5 sm:px-2 py-1.5 sm:py-2"
         style={{ boxShadow: "var(--shadow-float)" }}
       >
         {/* Left side */}
@@ -55,7 +55,7 @@ export function BottomNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => v
         </div>
 
         {/* Centre gap for FAB — wide enough so neither side touches the button */}
-        <div className="w-20 shrink-0" aria-hidden />
+        <div className="w-16 sm:w-20 shrink-0" aria-hidden />
 
         {/* Right side */}
         <div className="flex flex-1 items-center">

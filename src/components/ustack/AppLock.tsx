@@ -4,6 +4,7 @@ import { Lock, Fingerprint, CheckCircle2 } from "lucide-react";
 import { PinPad } from "./PinPad";
 import { useUnlockWithPin, useSecurityStatus } from "@/lib/hooks/useAppData";
 import { tryBiometricAuth, hapticSuccess, hapticWarning } from "@/lib/native";
+import { Logo } from "./Logo";
 
 interface AppLockProps {
   onUnlocked: () => void;
@@ -77,7 +78,7 @@ export function AppLock({ onUnlocked }: AppLockProps) {
     const mins = Math.ceil((security.lockSecondsRemaining ?? 0) / 60);
     return (
       <LockScreen>
-        <div className="flex flex-col items-center gap-5 text-center px-8">
+        <div className="flex flex-col items-center gap-5 text-center px-5">
           <div className="w-20 h-20 rounded-full bg-destructive/10 border border-destructive/20 flex items-center justify-center">
             <Lock className="w-10 h-10 text-destructive" />
           </div>
@@ -104,12 +105,10 @@ export function AppLock({ onUnlocked }: AppLockProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="flex flex-col items-center gap-8 text-center"
+            className="flex flex-col items-center gap-5 sm:gap-7 text-center"
           >
             {/* Logo */}
-            <span className="text-base font-black tracking-tight" style={{ color: "oklch(0.82 0.17 140)" }}>
-              UStack
-            </span>
+            <Logo size={32} showText />
 
             {/* Fingerprint icon with rings */}
             <div className="relative flex items-center justify-center">
@@ -215,28 +214,24 @@ export function AppLock({ onUnlocked }: AppLockProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="flex flex-col items-center w-full h-full"
+            className="flex shrink-0 flex-col items-center w-full max-w-sm px-2 py-2"
           >
-            <div className="pt-12 w-full flex justify-center">
-              <span className="text-lg font-black tracking-tight" style={{ color: "oklch(0.82 0.17 140)" }}>
-                UStack
-              </span>
+            <div className="w-full flex justify-center">
+              <Logo size={30} showText />
             </div>
 
-            <div className="flex-1" />
-
-            <div className="flex flex-col items-center gap-2 mb-8">
+            <div className="flex flex-col items-center gap-1.5 mt-4 mb-2">
               <div
                 className="w-14 h-14 rounded-2xl bg-card border border-white/8 flex items-center justify-center"
-                style={{ color: "oklch(0.82 0.17 140)" }}
+                style={{ color: "var(--primary)" }}
               >
                 <Lock className="w-7 h-7" />
               </div>
-              <p className="text-base font-semibold mt-2">Enter your PIN</p>
+              <p className="text-base font-semibold mt-1">Enter your PIN</p>
               <p className="text-sm text-muted-foreground">Enter your 4-digit PIN to unlock</p>
             </div>
 
-            <div className="pb-10 w-full">
+            <div className="w-full max-w-sm">
               <PinPad
                 pin={pin}
                 onChange={setPin}
@@ -269,9 +264,11 @@ function LockScreen({ children }: { children: React.ReactNode }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="absolute inset-0 z-[200] bg-background flex flex-col items-center justify-center px-8"
+      className="fixed inset-0 z-[200] bg-background flex flex-col items-center overflow-y-auto px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)]"
     >
-      {children}
+      <div className="my-auto flex w-full max-w-md shrink-0 flex-col items-center">
+        {children}
+      </div>
     </motion.div>
   );
 }

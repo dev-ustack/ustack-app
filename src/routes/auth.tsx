@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ShieldCheck, Bitcoin, ArrowLeft, Fingerprint, ChevronRight } from "lucide-react";
 import { PhoneFrame } from "@/components/ustack/PhoneFrame";
 import { Logo } from "@/components/ustack/Logo";
+import { ErrorNotice } from "@/components/ustack/ErrorNotice";
 import { requestOtp, verifyOtp } from "@/lib/api/auth.functions";
 import { useAuth } from "@/lib/context/auth-context";
 
@@ -47,7 +48,7 @@ function Auth() {
       const res = await verifyOtp({ data: { email, code } });
       login(res.accessToken, res.refreshToken, res.user);
       setStep("done");
-      setTimeout(() => nav({ to: "/app" }), 1600);
+      nav({ to: "/app", replace: true });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Invalid or expired code");
     } finally {
@@ -58,7 +59,7 @@ function Auth() {
   if (step === "done") {
     return (
       <PhoneFrame>
-        <div className="h-full flex flex-col items-center justify-center gap-6 bg-background">
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-6 bg-background">
           <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 200, damping: 16 }}>
             <div className="w-24 h-24 rounded-full bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.82 0.17 140)" }}>
               <ShieldCheck className="w-12 h-12" />
@@ -75,8 +76,8 @@ function Auth() {
 
   return (
     <PhoneFrame>
-      <div className="h-full flex flex-col bg-background">
-        <div className="flex flex-col flex-1 px-7 pt-12 pb-10">
+        <div className="min-h-[100dvh] flex flex-col bg-background">
+        <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
           <button
             onClick={() => step === "otp" ? (setStep("email"), setError(""), setOtp(["","","","","",""])) : nav({ to: "/welcome" })}
             className="w-10 h-10 rounded-full glass flex items-center justify-center self-start"
@@ -84,7 +85,7 @@ function Auth() {
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-3 mt-8">
+          <div className="flex items-center gap-3 mt-5">
             <Logo size={36} showText />
           </div>
           <p className="mt-2 text-xs font-semibold tracking-wide text-primary">
@@ -94,12 +95,12 @@ function Auth() {
           <AnimatePresence mode="wait">
             {step === "email" && (
               <motion.div key="email" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }} className="flex flex-col flex-1">
-                <div className="mt-8">
+                <div className="mt-5">
                   <h1 className="text-[2rem] font-semibold tracking-tight leading-tight">Welcome back</h1>
                   <p className="mt-2 text-muted-foreground text-sm">Log in to your Bitcoin savings vault.</p>
                 </div>
 
-                <div className="mt-10 flex flex-col gap-4">
+                <div className="mt-6 flex flex-col gap-4">
                   <label className="flex flex-col gap-1.5">
                     <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Email address</span>
                     <input
@@ -127,13 +128,13 @@ function Auth() {
                   ))}
                 </div>
 
-                {error && <p className="mt-3 text-sm text-destructive text-center">{error}</p>}
-                <div className="flex-1" />
+                {error && <ErrorNotice message={error} className="mt-3" />}
+                <div className="h-5 shrink-0" />
 
                 <button
                   onClick={handleSendOtp}
                   disabled={!email || loading}
-                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : "Continue"}
                 </button>
@@ -185,7 +186,7 @@ function Auth() {
                   ))}
                 </div>
 
-                {error && <p className="mt-4 text-sm text-destructive text-center">{error}</p>}
+                {error && <ErrorNotice message={error} className="mt-4" />}
 
                 <div className="mt-4 text-center">
                   <button onClick={handleSendOtp} disabled={loading} className="text-sm text-[oklch(0.82_0.13_190)] font-medium disabled:opacity-40">
@@ -193,12 +194,12 @@ function Auth() {
                   </button>
                 </div>
 
-                <div className="flex-1" />
+                <div className="h-5 shrink-0" />
 
                 <button
                   onClick={handleVerify}
                   disabled={otp.some((v) => !v) || loading}
-                  className="bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
+                  className="sticky bottom-0 bg-primary text-primary-foreground font-semibold py-4 rounded-2xl active:scale-[0.98] transition disabled:opacity-40 flex items-center justify-center gap-2"
                 >
                   {loading ? <Spinner /> : <><span>Log In</span><ChevronRight className="w-4 h-4" /></>}
                 </button>

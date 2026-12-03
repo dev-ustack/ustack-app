@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { ThemeProvider } from "@/lib/theme-context";
 import { AuthProvider } from "@/lib/context/auth-context";
+import { AuthRouteGate } from "@/components/ustack/AuthRouteGate";
 import { CurrencyProvider } from "@/lib/currency-context";
 
 import appCss from "../styles.css?url";
@@ -74,7 +75,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
       { title: "Lovable App" },
       { name: "description", content: "Lovable Generated Project" },
       { name: "author", content: "Lovable" },
@@ -124,7 +125,7 @@ function RootComponent() {
       <CurrencyProvider>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
-            <Outlet />
+            <AuthRouteGate><Outlet /></AuthRouteGate>
           </AuthProvider>
         </QueryClientProvider>
       </CurrencyProvider>

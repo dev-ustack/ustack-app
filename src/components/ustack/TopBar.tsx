@@ -11,7 +11,7 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
   const initials = profile?.avatar_initials ?? user?.username?.slice(0, 2).toUpperCase() ?? "??";
 
   return (
-    <div className="relative flex items-center justify-between px-5 pt-12 pb-3">
+    <div className="relative flex items-center justify-between px-4 sm:px-7 pt-[max(env(safe-area-inset-top),1rem)] pb-3 md:pt-6">
       <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={onMenu}

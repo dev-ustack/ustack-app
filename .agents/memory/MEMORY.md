@@ -9,3 +9,4 @@
 - [PriceShield financial safety](price-shield-safety.md) — Alert-only, shared market reference; never substitute a treasury-wide swap for a per-vault conversion.
 - [UStack official brand](ustack-brand.md) — Official navy/orange palette, accessible fintech direction, and “USTACK. Because Money Matters.” slogan.
 - [Dual-channel alerts](alert-delivery-policy.md) — Stack reminders and PriceShield alerts must send both mobile push and email.
+- [Web session policy](web-session-policy.md) — Signed-in users skip login pages; require sign-in again after 15 minutes away, preserving PIN locks on short returns.
