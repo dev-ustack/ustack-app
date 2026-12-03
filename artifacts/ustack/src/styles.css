@@ -128,15 +128,33 @@
   }
 
   html, body {
+    min-height: 100vh;
+    min-height: 100dvh;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
+
+  #root {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
 }
 
 @layer utilities {
+  /* Keep full-height screens usable in browsers without dynamic viewport units. */
+  .viewport-min-height {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .viewport-height {
+    height: 100vh;
+    height: 100dvh;
+  }
+
   /* ── Glass – dark (default) ── */
   .glass {
     background: color-mix(in oklab, var(--card) 80%, transparent);
@@ -177,14 +195,6 @@
 
   .no-scrollbar::-webkit-scrollbar { display: none; }
   .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-}
-
-@font-face {
-  font-family: 'Inter';
-  src: url('https://fonts.gstatic.com/s/inter/v18/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
 }
 
 /* Interaction feedback stays inside each hit target, never across neighbours. */

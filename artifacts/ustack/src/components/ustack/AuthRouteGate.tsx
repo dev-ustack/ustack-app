@@ -13,7 +13,7 @@ export function AuthRouteGate({ children }: { children: React.ReactNode }) {
   const { redirect, hold } = getAuthGateDecision(pathname, renderedPathname, isAuthenticated);
   if (loading || hold) {
     return (
-      <div role="status" className="min-h-[100dvh] flex items-center justify-center bg-background text-muted-foreground text-sm">
+      <div role="status" className="viewport-min-height flex items-center justify-center bg-background text-muted-foreground text-sm">
         Checking your session…
       </div>
     );

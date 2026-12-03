@@ -43,17 +43,38 @@ const SIGNED_OUT: AuthState = {
   user: null, profile: null, token: null, refreshToken: null, loading: false,
 };
 
+function getLocalStorageSafely(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    // Some mobile browsers deny storage access in private or restricted modes.
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const generation = useRef(0);
   const activeSession = useRef<{ token: string; refreshToken: string } | null>(null);
+  const sessionIsMemoryOnly = useRef(false);
   const [state, setState] = useState<AuthState>({ ...SIGNED_OUT, loading: true });
 
   const logout = useCallback(() => {
-    const refreshToken = localStorage.getItem(SESSION_KEYS.refresh);
+    const storage = getLocalStorageSafely();
+    let refreshToken: string | null = null;
+    try {
+      refreshToken = storage?.getItem(SESSION_KEYS.refresh) ?? null;
+    } catch {
+      // Logout must still clear in-memory credentials if storage is restricted.
+    }
     generation.current++;
     activeSession.current = null;
-    clearStoredSession(localStorage);
+    sessionIsMemoryOnly.current = false;
+    try {
+      if (storage) clearStoredSession(storage);
+    } catch {
+      // Storage may be read-only; the in-memory session is still revoked.
+    }
     queryClient.clear();
     setState(SIGNED_OUT);
     // Clearing this browser's credentials must work even when it is offline.
@@ -61,7 +82,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [queryClient]);
 
   const isCurrentSession = useCallback((version: number, token: string, refreshToken: string) => {
-    const stored = readStoredSession(localStorage);
+    if (sessionIsMemoryOnly.current) {
+      return generation.current === version &&
+        activeSession.current?.token === token &&
+        activeSession.current.refreshToken === refreshToken;
+    }
+    const storage = getLocalStorageSafely();
+    if (!storage) return false;
+    let stored;
+    try {
+      stored = readStoredSession(storage);
+    } catch {
+      return false;
+    }
     return generation.current === version && stored.status === "valid" &&
       stored.token === token && stored.refreshToken === refreshToken;
   }, []);
@@ -92,10 +125,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const checkSession = () => {
-      const stored = readStoredSession(localStorage);
+      const storage = getLocalStorageSafely();
+      if (!storage) {
+        if (!activeSession.current) setState(SIGNED_OUT);
+        return;
+      }
+      let stored;
+      try {
+        stored = readStoredSession(storage);
+      } catch {
+        if (!activeSession.current) setState(SIGNED_OUT);
+        return;
+      }
       if (stored.status !== "valid") {
-        if (activeSession.current || localStorage.getItem(SESSION_KEYS.token) ||
-          localStorage.getItem(SESSION_KEYS.refresh)) logout();
+        if (sessionIsMemoryOnly.current && activeSession.current) return;
+        let hasSavedCredentials = false;
+        try {
+          hasSavedCredentials = !!storage.getItem(SESSION_KEYS.token) ||
+            !!storage.getItem(SESSION_KEYS.refresh);
+        } catch {
+          // Treat inaccessible storage as unavailable, not as a render crash.
+        }
+        if (activeSession.current || hasSavedCredentials) logout();
         else setState(SIGNED_OUT);
         return;
       }
@@ -106,12 +157,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Never refresh the timestamp before checking it, or returning would
       // silently revive an expired session. Hidden tabs cannot keep it alive.
       if (document.visibilityState !== "hidden") {
-        localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+        try { storage.setItem(SESSION_KEYS.lastSeen, String(Date.now())); } catch {
+          sessionIsMemoryOnly.current = true;
+        }
       }
     };
     const rememberDeparture = () => {
-      if (readStoredSession(localStorage).status === "valid") {
-        localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+      const storage = getLocalStorageSafely();
+      if (!storage) return;
+      try {
+        if (readStoredSession(storage).status === "valid") {
+          storage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+        }
+      } catch {
+        // Leaving the page must not throw if browser storage is unavailable.
       }
     };
     const onVisibility = () => {
@@ -119,7 +178,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       else checkSession();
     };
     const onStorage = (event: StorageEvent) => {
-      if (event.storageArea === localStorage &&
+      const storage = getLocalStorageSafely();
+      if (storage && event.storageArea === storage &&
         (event.key === null || event.key === SESSION_KEYS.refresh ||
           (event.key === SESSION_KEYS.token && event.newValue === null))) {
         // Login writes refresh last. Do not read the half-written credential
@@ -148,10 +208,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback((accessToken: string, refreshToken: string, user: AuthUser) => {
     const version = ++generation.current;
-    localStorage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
-    localStorage.setItem(SESSION_KEYS.token, accessToken);
-    localStorage.setItem(SESSION_KEYS.refresh, refreshToken);
+    let persisted = false;
+    const storage = getLocalStorageSafely();
+    try {
+      if (storage) {
+        storage.setItem(SESSION_KEYS.lastSeen, String(Date.now()));
+        storage.setItem(SESSION_KEYS.token, accessToken);
+        storage.setItem(SESSION_KEYS.refresh, refreshToken);
+        persisted = true;
+      }
+    } catch {
+      // Keep the current tab usable; this browser session won't survive reload.
+    }
     activeSession.current = { token: accessToken, refreshToken };
+    sessionIsMemoryOnly.current = !persisted;
     queryClient.clear();
     setState({ ...SIGNED_OUT, user, token: accessToken, refreshToken, loading: false });
     getMe({ data: { token: accessToken } }).then((data) => {

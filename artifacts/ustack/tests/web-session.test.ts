@@ -45,6 +45,15 @@ test("restoration requires both credentials and a fresh timestamp before use", (
   assert.equal(saved.getItem(SESSION_KEYS.lastSeen), String(NOW - AWAY_TIMEOUT_MS));
 });
 
+test("storage blocked by browser privacy settings fails closed without throwing", () => {
+  const blocked = {
+    getItem: () => { throw new Error("Storage access denied"); },
+    setItem: () => { throw new Error("Storage access denied"); },
+    removeItem: () => { throw new Error("Storage access denied"); },
+  };
+  assert.deepEqual(readStoredSession(blocked, NOW), { status: "missing" });
+});
+
 test("logout removes only authentication metadata, not unrelated preferences", () => {
   const saved = storage();
   Object.values(SESSION_KEYS).forEach((key) => saved.setItem(key, "saved"));

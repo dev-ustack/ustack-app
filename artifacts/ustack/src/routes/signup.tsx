@@ -65,7 +65,7 @@ function Signup() {
   if (step === "done") {
     return (
       <PhoneFrame>
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-6 bg-background">
+        <div className="viewport-min-height flex flex-col items-center justify-center gap-6 bg-background">
           <motion.div initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 180, damping: 14 }}>
             <div className="w-28 h-28 rounded-full bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.86 0.13 160)" }}>
               <ShieldCheck className="w-14 h-14" />
@@ -82,7 +82,7 @@ function Signup() {
 
   return (
     <PhoneFrame>
-        <div className="min-h-[100dvh] flex flex-col bg-background">
+        <div className="viewport-min-height flex flex-col bg-background">
         <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
           <button onClick={goBack} className="w-10 h-10 rounded-full glass flex items-center justify-center self-start">
             <ArrowLeft className="w-5 h-5" />

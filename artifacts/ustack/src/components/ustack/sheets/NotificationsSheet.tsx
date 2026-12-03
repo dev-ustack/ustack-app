@@ -5,6 +5,7 @@ import {
   useNotifications, useMarkNotificationsRead, useSkipStackContribution,
   useKeepBtcForPriceShieldAlert, useRecordPriceShieldAction,
 } from "@/lib/hooks/useAppData";
+import { ErrorNotice } from "../ErrorNotice";
 
 const iconMap = {
   milestone: Trophy, deposit: ArrowDownToLine, protection: ShieldCheck,
@@ -129,7 +130,7 @@ export function NotificationsSheet({
                   )}
                   {n.kind === "price_shield" && recordReview.isError
                     && recordReview.variables?.eventId === n.data?.eventId && (
-                    <p className="text-xs text-destructive mt-2">{recordReview.error.message}</p>
+                    <ErrorNotice message={recordReview.error.message} compact className="mt-2" />
                   )}
                   {n.kind === "price_shield" && keepBtc.isSuccess
                     && keepBtc.variables?.eventId === n.data?.eventId
@@ -137,7 +138,7 @@ export function NotificationsSheet({
                     <p className="text-xs text-muted-foreground mt-2">BTC kept. Funds unchanged; future alerts remain enabled.</p>
                   )}
                   {n.kind === "price_shield" && keepBtc.isError && (
-                    <p className="text-xs text-destructive mt-2">{keepBtc.error.message}</p>
+                    <ErrorNotice message={keepBtc.error.message} compact className="mt-2" />
                   )}
                   <div className="text-[10px] text-muted-foreground/70 mt-1">{n.when}</div>
                 </div>

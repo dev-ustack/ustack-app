@@ -16,8 +16,8 @@ import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <main className="flex min-h-screen min-h-[100dvh] items-center justify-center bg-background px-5 py-8 text-foreground">
+      <section className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-float sm:p-8">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -26,13 +26,13 @@ function NotFoundComponent() {
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
           >
             Go home
           </Link>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 
@@ -41,13 +41,13 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <main className="flex min-h-screen min-h-[100dvh] items-center justify-center bg-background px-5 py-8 text-foreground">
+      <section role="alert" className="w-full max-w-md rounded-3xl border border-border bg-card p-6 text-center shadow-float sm:p-8">
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           This page didn't load
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Something went wrong on our end. You can try refreshing or head back home.
+          This screen couldn’t load. Your account and funds have not been changed by this error.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
@@ -55,19 +55,19 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:flex-none"
           >
             Try again
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex min-h-12 flex-1 items-center justify-center rounded-2xl border border-input bg-background px-5 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-accent sm:flex-none"
           >
             Go home
           </a>
         </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

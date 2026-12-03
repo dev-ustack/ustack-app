@@ -84,13 +84,13 @@ function Auth() {
   };
 
   if (!restored) {
-    return <PhoneFrame><div role="status" className="min-h-[100dvh] flex items-center justify-center text-muted-foreground">Restoring sign-in…</div></PhoneFrame>;
+    return <PhoneFrame><div role="status" className="viewport-min-height flex items-center justify-center text-muted-foreground">Restoring sign-in…</div></PhoneFrame>;
   }
 
   if (step === "done") {
     return (
       <PhoneFrame>
-        <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-6 bg-background">
+        <div className="viewport-min-height flex flex-col items-center justify-center gap-6 bg-background">
           <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 200, damping: 16 }}>
             <div className="w-24 h-24 rounded-full bg-card border border-white/8 flex items-center justify-center" style={{ color: "oklch(0.82 0.17 140)" }}>
               <ShieldCheck className="w-12 h-12" />
@@ -107,7 +107,7 @@ function Auth() {
 
   return (
     <PhoneFrame>
-        <div className="min-h-[100dvh] flex flex-col bg-background">
+        <div className="viewport-min-height flex flex-col bg-background">
         <div className="flex flex-col flex-1 px-5 sm:px-7 pt-5 sm:pt-7 pb-[max(env(safe-area-inset-bottom),1.25rem)]">
           <button
             aria-label={step === "otp" ? "Change email address" : "Back"}

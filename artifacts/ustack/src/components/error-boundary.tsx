@@ -37,30 +37,37 @@ function toError(value: unknown): Error {
 
 function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50 p-6">
-      <div className="max-w-lg w-full text-center">
-        <h1 className="text-xl font-semibold text-gray-900">
+    <main className="min-h-screen min-h-[100dvh] w-full flex items-center justify-center bg-background px-5 py-8 text-foreground">
+      <section
+        role="alert"
+        className="w-full max-w-lg rounded-3xl border border-border bg-card p-6 text-center shadow-float sm:p-8"
+      >
+        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+          <span aria-hidden="true" className="text-xl font-bold">!</span>
+        </div>
+        <h1 className="text-xl font-semibold">
           Something went wrong
         </h1>
-        <p className="mt-2 text-sm text-gray-600">
-          This part of the app hit an error. The rest of the app is still
-          running.
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          This screen couldn’t load. Your account and funds have not been changed by this error.
         </p>
-        {/* Dev only: messages can carry API responses and other internals. */}
         {import.meta.env.DEV ? (
-          <pre className="mt-4 overflow-x-auto rounded bg-gray-100 p-3 text-left text-xs text-gray-800">
-            {error.message || String(error)}
-          </pre>
+          <details className="mt-4 rounded-xl border border-border bg-background p-3 text-left">
+            <summary className="cursor-pointer text-xs text-muted-foreground">Technical details</summary>
+            <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-xs text-muted-foreground">
+              {error.message || String(error)}
+            </pre>
+          </details>
         ) : null}
         <button
           type="button"
           onClick={resetError}
-          className="mt-4 rounded bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700"
+          className="mt-6 min-h-12 w-full rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition hover:brightness-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
         >
           Try again
         </button>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 

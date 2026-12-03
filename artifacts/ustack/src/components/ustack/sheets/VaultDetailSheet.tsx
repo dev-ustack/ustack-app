@@ -7,6 +7,7 @@ import { useCurrency } from "@/lib/currency-context";
 import { ACCENT_COLORS, VaultIcon } from "@/lib/vault-theme";
 import { calculateHodlTapOut, formatHodlPenaltyPct } from "@/lib/hodl-penalty";
 import { formatStackFrequency } from "@/lib/stack-schedule";
+import { ErrorNotice } from "../ErrorNotice";
 
 export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, onEditStack }: {
   open: boolean; vault: Vault | null; onClose: () => void; onDeposit: () => void; onWithdraw: () => void;
@@ -225,7 +226,7 @@ export function VaultDetailSheet({ open, vault, onClose, onDeposit, onWithdraw, 
           </p>
         )}
         {updatePriceShield.isError && (
-          <p className="mt-2 text-xs text-destructive">{updatePriceShield.error.message}</p>
+          <ErrorNotice message={updatePriceShield.error.message} compact className="mt-2" />
         )}
       </div>
 

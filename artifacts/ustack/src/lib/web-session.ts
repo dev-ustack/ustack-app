@@ -18,11 +18,16 @@ export function isAwaySessionExpired(lastSeen: string | null, now = Date.now()):
 }
 
 export function readStoredSession(storage: SessionStorage, now = Date.now()): StoredSession {
-  const token = storage.getItem(SESSION_KEYS.token);
-  const refreshToken = storage.getItem(SESSION_KEYS.refresh);
-  if (!token || !refreshToken) return { status: "missing" };
-  if (isAwaySessionExpired(storage.getItem(SESSION_KEYS.lastSeen), now)) return { status: "expired" };
-  return { status: "valid", token, refreshToken };
+  try {
+    const token = storage.getItem(SESSION_KEYS.token);
+    const refreshToken = storage.getItem(SESSION_KEYS.refresh);
+    if (!token || !refreshToken) return { status: "missing" };
+    if (isAwaySessionExpired(storage.getItem(SESSION_KEYS.lastSeen), now)) return { status: "expired" };
+    return { status: "valid", token, refreshToken };
+  } catch {
+    // Blocked browser storage must behave like a signed-out session, not crash the app.
+    return { status: "missing" };
+  }
 }
 
 export function clearStoredSession(storage: SessionStorage) {

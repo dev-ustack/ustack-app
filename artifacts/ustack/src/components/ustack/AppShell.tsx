@@ -111,8 +111,8 @@ export function AppShell() {
 
   if (locked && security && (security.pinEnabled || security.biometricEnabled)) {
     return (
-      <div className="min-h-[100dvh] w-full bg-background flex items-center justify-center">
-        <div className="relative min-h-[100dvh] w-full overflow-hidden bg-background">
+      <div className="viewport-min-height w-full bg-background flex items-center justify-center">
+        <div className="relative viewport-min-height w-full overflow-hidden bg-background">
           <AppLock onUnlocked={unlock} />
         </div>
       </div>
@@ -139,9 +139,9 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-background relative">
+    <div className="viewport-min-height w-full bg-background relative">
 
-      <div className="relative h-[100dvh] w-full overflow-hidden bg-background">
+      <div className="relative viewport-height w-full overflow-hidden bg-background">
         {user && (
           <WebAlertBanner
             key={user.id}
