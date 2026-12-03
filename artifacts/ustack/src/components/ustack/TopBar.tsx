@@ -15,7 +15,7 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
       <motion.button
         whileTap={{ scale: 0.9 }}
         onClick={onMenu}
-        className="w-11 h-11 rounded-2xl glass flex items-center justify-center"
+        className="ustack-action w-11 h-11 rounded-2xl glass flex items-center justify-center"
         aria-label="Menu"
       >
         <Menu className="w-5 h-5" />
@@ -29,7 +29,7 @@ export function TopBar({ onMenu, onBell }: { onMenu: () => void; onBell: () => v
         <motion.button
           whileTap={{ scale: 0.9 }}
           onClick={onBell}
-          className="relative w-11 h-11 rounded-2xl glass flex items-center justify-center"
+          className="ustack-action relative w-11 h-11 rounded-2xl glass flex items-center justify-center"
           aria-label="Notifications"
         >
           <Bell className="w-5 h-5" />

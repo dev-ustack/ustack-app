@@ -186,3 +186,74 @@
   font-style: normal;
   font-display: swap;
 }
+
+/* Interaction feedback stays inside each hit target, never across neighbours. */
+.ustack-action,
+.ustack-dock-item {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, filter 180ms ease;
+}
+
+.ustack-action:focus-visible,
+.ustack-dock-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -3px;
+}
+
+.ustack-dock-item {
+  color: var(--muted-foreground);
+}
+
+.ustack-dock-highlight {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+
+.ustack-dock-icon {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ustack-dock-item[data-active="true"] {
+  color: var(--primary);
+}
+
+.ustack-dock-item[data-active="true"] .ustack-dock-highlight {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ustack-action:hover:not(:disabled) {
+    filter: brightness(1.1);
+    background-color: color-mix(in oklab, var(--card) 88%, var(--foreground) 12%);
+  }
+  .ustack-action.bg-primary:hover:not(:disabled) {
+    background-color: #F57400;
+  }
+  .ustack-dock-item:hover {
+    color: var(--foreground);
+  }
+  .ustack-dock-item[data-active="true"]:hover {
+    color: var(--primary);
+  }
+  .ustack-dock-item:hover .ustack-dock-highlight {
+    opacity: 1;
+  }
+  .ustack-dock-item:hover .ustack-dock-icon {
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ustack-action,
+  .ustack-dock-item,
+  .ustack-dock-highlight,
+  .ustack-dock-icon {
+    transition: none;
+  }
+  .ustack-dock-item:hover .ustack-dock-icon {
+    transform: none;
+  }
+}

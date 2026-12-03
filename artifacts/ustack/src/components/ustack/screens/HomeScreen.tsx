@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
-import { Zap, ArrowLeftRight, Eye, EyeOff, Flame, ShieldCheck, TrendingUp, TrendingDown, ArrowDownToLine, ArrowUpRight, ArrowDownLeft } from "lucide-react";
+import { ArrowUpFromLine, Eye, EyeOff, Flame, ShieldCheck, TrendingUp, TrendingDown, ArrowDownToLine, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { tips, fmtSats, fmtBTC, type Vault } from "@/lib/ustack-data";
 import { CountUp } from "../CountUp";
 import { ProgressRing } from "../ProgressRing";
@@ -56,7 +56,7 @@ export function HomeScreen({ onOpenVault, onDeposit, onWithdraw, onCreateVault }
       >
         <div className="relative flex items-center justify-between">
           <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Total stack</div>
-          <button onClick={() => setHidden(!hidden)} className="w-7 h-7 rounded-full glass flex items-center justify-center">
+          <button onClick={() => setHidden(!hidden)} aria-label={hidden ? "Show balance" : "Hide balance"} className="ustack-action w-11 h-11 rounded-full glass flex items-center justify-center">
             {hidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
           </button>
         </div>
@@ -123,8 +123,8 @@ export function HomeScreen({ onOpenVault, onDeposit, onWithdraw, onCreateVault }
 
       {/* Quick actions — rectangular */}
       <div className="grid grid-cols-2 gap-2">
-        <QuickAction icon={Zap} label="Add Sats" onClick={onDeposit} primary />
-        <QuickAction icon={ArrowLeftRight} label="Transfer" onClick={onWithdraw} />
+        <QuickAction icon={ArrowDownToLine} label="Add Sats" onClick={onDeposit} primary />
+        <QuickAction icon={ArrowUpFromLine} label="Withdraw" onClick={onWithdraw} />
       </div>
 
       {/* Vault carousel */}
@@ -222,7 +222,7 @@ function QuickAction({ icon: Icon, label, onClick, primary }: { icon: typeof Arr
     <motion.button
       whileTap={{ scale: 0.97 }}
       onClick={onClick}
-      className={`rounded-xl px-4 py-3 flex items-center justify-center gap-2.5 w-full font-semibold text-sm transition ${
+      className={`ustack-action min-h-12 rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 w-full font-semibold text-sm ${
         primary
           ? "bg-primary text-primary-foreground"
           : "glass-strong text-foreground"
