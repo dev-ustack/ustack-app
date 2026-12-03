@@ -275,8 +275,9 @@ export async function evaluatePriceShield(snapshot: BlinkPriceSnapshot): Promise
           [notification.id, association.id],
         );
         await tx.execute(
-          `INSERT INTO price_shield_push_outbox(notification_id,user_id)
-           VALUES($1,$2) ON CONFLICT(notification_id) DO NOTHING`,
+          `INSERT INTO price_shield_push_outbox(notification_id,user_id,channel)
+           VALUES($1,$2,'push'),($1,$2,'email')
+           ON CONFLICT(notification_id,channel) DO NOTHING`,
           [notification.id, vault.user_id],
         );
         await tx.execute(
@@ -309,13 +310,13 @@ export async function deliverPendingPriceShieldPushes(limit = 25): Promise<numbe
        FROM price_shield_push_outbox o
        JOIN notifications n ON n.id=o.notification_id
        LEFT JOIN profiles p ON p.user_id=o.user_id
-       WHERE (
+       WHERE o.channel='push' AND o.attempt_count<10 AND (
          (o.status IN ('pending','failed') AND o.next_attempt_at<=NOW())
          OR (o.status='sending' AND o.lease_until<NOW())
        )
        ORDER BY o.next_attempt_at,o.created_at
        LIMIT $1 FOR UPDATE OF o SKIP LOCKED`,
-      [Math.max(1, Math.min(100, Math.floor(limit)))],
+      [Math.max(1, Math.min(25, Math.floor(limit)))],
     );
     const pending: PendingPriceShieldPush[] = [];
     for (const row of rows) {
@@ -329,8 +330,8 @@ export async function deliverPendingPriceShieldPushes(limit = 25): Promise<numbe
       await tx.execute(
         `UPDATE price_shield_push_outbox
          SET status='sending',attempt_count=attempt_count+1,last_attempt_at=NOW(),
-             lease_until=NOW()+INTERVAL '3 minutes',last_error=NULL
-         WHERE notification_id=$1`,
+             lease_until=NOW()+INTERVAL '10 minutes',last_error=NULL
+         WHERE notification_id=$1 AND channel='push'`,
         [row.notification_id],
       );
       pending.push({ ...row, attempt_count: Number(row.attempt_count) + 1, attempt_id: attempt.id });
@@ -367,9 +368,10 @@ export async function deliverPendingPriceShieldPushes(limit = 25): Promise<numbe
              next_attempt_at=NOW()+($3::double precision * INTERVAL '1 second'),
              last_error=$4,
              accepted_at=CASE WHEN $2='accepted' THEN NOW() ELSE accepted_at END
-         WHERE notification_id=$1 AND status='sending'`,
+         WHERE notification_id=$1 AND channel='push' AND status='sending' AND attempt_count=$5`,
         [item.notification_id, result.accepted ? "accepted" : "failed", retrySeconds,
-          result.accepted ? null : (result.error ?? "Push delivery failed").slice(0, 400)],
+          result.accepted ? null : (result.error ?? "Push delivery failed").slice(0, 400),
+          item.attempt_count],
       );
     });
   }

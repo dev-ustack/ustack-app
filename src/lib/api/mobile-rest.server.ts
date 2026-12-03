@@ -916,10 +916,18 @@ export async function handleMobileApi(request: Request, pathname: string): Promi
       const payload = await getPayload(request);
       if (!payload) return err("Unauthorized", 401);
       const { token } = await bodyJson(request) as { token?: string };
-      if (!token) return err("Token required", 400);
+      if (typeof token !== "string" || !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/.test(token)) {
+        return err("A valid Expo push token is required", 400);
+      }
       await execute(
         `UPDATE profiles SET push_token=$1, updated_at=NOW() WHERE user_id=$2`,
         [token, payload.sub]
+      );
+      await execute(
+        `UPDATE price_shield_push_outbox SET status='pending',attempt_count=0,next_attempt_at=NOW()
+         WHERE user_id=$1 AND channel='push' AND status IN ('pending','failed')
+           AND created_at>NOW()-INTERVAL '24 hours'`,
+        [payload.sub],
       );
       return json({ ok: true });
     }

@@ -4,8 +4,27 @@ import {
   markPriceFeedStale,
   runPriceShieldTick,
 } from "./price-shield.server";
+import { deliverPendingAlertEmails } from "./alert-email.server";
 
 let started = false;
+let delivering = false;
+
+async function deliverAlerts() {
+  if (delivering) return;
+  delivering = true;
+  try {
+    await Promise.all([
+      deliverPendingPriceShieldPushes().catch(error => {
+        console.error("[alerts] Push outbox processing failed:", error);
+      }),
+      deliverPendingAlertEmails().catch(error => {
+        console.error("[alerts] Email outbox processing failed:", error);
+      }),
+    ]);
+  } finally {
+    delivering = false;
+  }
+}
 
 async function runNextTick() {
   try {
@@ -26,11 +45,9 @@ async function runNextTick() {
       console.error("[price-loop] Could not mark cached market data stale:", markError);
     }
   }
-  try {
-    await deliverPendingPriceShieldPushes();
-  } catch (error) {
-    console.error("[price-loop] PriceShield push outbox processing failed:", error);
-  }
+  // Provider outages must not block market monitoring. Database leases protect
+  // delivery across processes, while this flag avoids overlap in this process.
+  void deliverAlerts();
 
   let intervalSeconds = 60;
   try {

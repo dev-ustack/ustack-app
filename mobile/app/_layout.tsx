@@ -81,15 +81,28 @@ function AppLockWrapper({ children }: { children: React.ReactNode }) {
   // ── Push notification setup (once, after login) ──────────────────────────
   useEffect(() => {
     if (!isAuthenticated) return;
-    (async () => {
+    let cancelled = false;
+    let registering = false;
+    const register = async () => {
+      if (cancelled || registering) return;
+      registering = true;
       try {
         const granted = await requestNotificationPermission();
-        if (granted) {
+        if (granted && !cancelled) {
           const token = await getExpoPushToken();
-          if (token) await api.savePushToken(token).catch(() => {});
+          if (token && !cancelled) await api.savePushToken(token);
         }
-      } catch { /* non-critical */ }
-    })();
+      } catch {
+        console.warn('[notifications] Could not register push; will retry on returning to the app.');
+      } finally {
+        registering = false;
+      }
+    };
+    void register();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void register();
+    });
+    return () => { cancelled = true; subscription.remove(); };
   }, [isAuthenticated]);
 
   // ── Foreground notification listener ─────────────────────────────────────

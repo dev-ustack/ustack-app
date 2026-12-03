@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 
 // Configure how notifications are displayed when app is in foreground
 Notifications.setNotificationHandler({
@@ -39,20 +40,20 @@ export async function requestNotificationPermission(): Promise<boolean> {
 }
 
 export async function getExpoPushToken(): Promise<string | null> {
+  if (Platform.OS === 'web') return null;
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId
+    ?? Constants.easConfig?.projectId
+    ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+  if (typeof projectId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)) {
+    console.warn('[notifications] Configure the real Expo project UUID to enable mobile push.');
+    return null;
+  }
   try {
-    // Try to get Expo push token (works in production builds)
-    const token = await Notifications.getExpoPushTokenAsync({
-      projectId: 'ustack-mobile',
-    });
+    const token = await Notifications.getExpoPushTokenAsync({ projectId });
     return token.data;
   } catch {
-    try {
-      // Fallback: device push token (works in development)
-      const token = await Notifications.getDevicePushTokenAsync();
-      return typeof token.data === 'string' ? token.data : JSON.stringify(token.data);
-    } catch {
-      return null;
-    }
+    console.warn('[notifications] Expo push registration failed; it will retry when the app becomes active.');
+    return null;
   }
 }
 

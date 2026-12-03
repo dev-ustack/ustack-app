@@ -38,3 +38,34 @@ export async function sendOtpEmail(to: string, code: string): Promise<void> {
 
   if (error) throw new Error(`Failed to send email: ${error.message}`);
 }
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char]!);
+}
+
+export async function sendAlertEmail(
+  to: string, title: string, body: string, notificationId: string,
+): Promise<string> {
+  // The SDK forwards these options to fetch; keep a stuck provider within the delivery lease.
+  const requestOptions = {
+    idempotencyKey: `ustack-alert-${notificationId}`,
+    signal: AbortSignal.timeout(15000),
+  };
+  const { data, error } = await getResend().emails.send({
+    from: "UStack <onboarding@ustack.site>",
+    to,
+    subject: title,
+    text: `${body}\n\nOpen the UStack app to review this alert and choose an action. No funds move unless you explicitly confirm a transaction.\n\nUSTACK. Because Money Matters.`,
+    html: `<div style="font-family:sans-serif;max-width:520px;margin:auto;padding:28px;background:#102040;color:#ffffff;border-radius:16px">
+      <p style="color:#F57400;font-weight:bold">USTACK. Because Money Matters.</p>
+      <h2>${escapeHtml(title)}</h2>
+      <p style="white-space:pre-line;line-height:1.6">${escapeHtml(body)}</p>
+      <p>Open the UStack app to review this alert and choose an action.</p>
+      <p style="font-size:12px;color:#cbd5e1">No funds move unless you explicitly confirm a transaction.</p>
+    </div>`,
+  }, requestOptions);
+  if (error || !data?.id) throw new Error(error?.message ?? "Email provider did not accept the alert");
+  return data.id;
+}

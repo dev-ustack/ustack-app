@@ -120,9 +120,13 @@ export async function sendExpoPush(token: string, title: string, body: string, d
   httpStatus?: number;
   error?: string;
 }> {
+  if (!/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/.test(token)) {
+    return { accepted: false, error: "Invalid Expo push token" };
+  }
   try {
     const response = await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -134,12 +138,14 @@ export async function sendExpoPush(token: string, title: string, body: string, d
         data,
         sound: "default",
         priority: "high",
+        channelId: "default",
       }),
     });
     const result = await response.json().catch(() => null) as {
-      data?: { status?: string; message?: string; details?: { error?: string } }[];
+      data?: { status?: string; message?: string; details?: { error?: string } } |
+        { status?: string; message?: string; details?: { error?: string } }[];
     } | null;
-    const ticket = result?.data?.[0];
+    const ticket = Array.isArray(result?.data) ? result.data[0] : result?.data;
     const accepted = response.ok && ticket?.status === "ok";
     return {
       accepted,
@@ -210,15 +216,18 @@ export async function runStackReminderScheduler(now = new Date()): Promise<numbe
           `UPDATE scheduled_contributions SET notification_id=$1 WHERE id=$2`,
           [notification.id, occurrence.id],
         );
+        await db.execute(
+          `INSERT INTO price_shield_push_outbox(notification_id,user_id,channel)
+           VALUES($1,$2,'push'),($1,$2,'email')
+           ON CONFLICT(notification_id,channel) DO NOTHING`,
+          [notification.id, stack.user_id],
+        );
       }
       return { id: occurrence.id, data };
     });
 
     if (!created) continue;
     createdCount++;
-    if (stack.push_token) {
-      await sendExpoPush(stack.push_token, title, body, created.data);
-    }
   }
   return createdCount;
 }
