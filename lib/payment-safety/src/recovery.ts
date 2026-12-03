@@ -20,7 +20,7 @@ export async function reconcileBlinkWithdrawal(store: Store, config: BlinkConfig
         me { defaultAccount { wallets { id ... on BTCWallet { transactionsByPaymentRequest(paymentRequest:$request) { ${fields} } } } } }
       }`
     : `query Recover($id:ID!) {
-        me { defaultAccount { wallets { id ... on BTCWallet { transactionById(id:$id) { ${fields} } } } } }
+        me { defaultAccount { wallets { id ... on BTCWallet { transactionById(transactionId:$id) { ${fields} } } } } }
       }`, byInvoice ? { request: invoice } : { id: providerId });
   const found = data.me?.defaultAccount?.wallets?.find((w: any) => w.id === wallet);
   const rows: any[] = byInvoice ? found?.transactionsByPaymentRequest ?? [] : found?.transactionById ? [found.transactionById] : [];

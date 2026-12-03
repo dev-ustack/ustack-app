@@ -52,7 +52,12 @@ async function getPayload(request: Request) {
 }
 
 async function bodyJson(request: Request): Promise<Record<string, unknown>> {
-  try { return await request.json(); } catch { return {}; }
+  try {
+    const body: unknown = await request.json();
+    return body && typeof body === "object" && !Array.isArray(body)
+      ? body as Record<string, unknown>
+      : {};
+  } catch { return {}; }
 }
 
 // Inline wallet helpers (avoid importing createServerFn-wrapped functions)

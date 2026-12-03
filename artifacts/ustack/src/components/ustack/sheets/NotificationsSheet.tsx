@@ -43,10 +43,9 @@ export function NotificationsSheet({
   };
 
   useEffect(() => {
-    if (open) {
-      const timer = setTimeout(() => markRead(), 1500);
-      return () => clearTimeout(timer);
-    }
+    if (!open) return undefined;
+    const timer = setTimeout(() => markRead(), 1500);
+    return () => clearTimeout(timer);
   }, [open, markRead]);
 
   return (
