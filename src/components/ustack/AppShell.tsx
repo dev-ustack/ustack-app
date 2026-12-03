@@ -20,6 +20,7 @@ import { HelpSheet } from "./sheets/HelpSheet";
 import { EditProfileSheet } from "./sheets/EditProfileSheet";
 import { EditStackPlanSheet } from "./sheets/EditStackPlanSheet";
 import { AppLock } from "./AppLock";
+import { WebAlertBanner } from "./WebAlertBanner";
 import { useAuth } from "@/lib/context/auth-context";
 import { useBtcPrice, useSecurityStatus, useVaults, useRecordPriceShieldAction } from "@/lib/hooks/useAppData";
 import type { Vault } from "@/lib/ustack-data";
@@ -42,7 +43,7 @@ export type SheetKind =
 
 export function AppShell() {
   const nav = useNavigate();
-  const { isAuthenticated, loading, logout: authLogout } = useAuth();
+  const { isAuthenticated, loading, logout: authLogout, user } = useAuth();
   const [tab, setTab] = useState<Tab>("home");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetKind>(null);
@@ -148,6 +149,14 @@ export function AppShell() {
 
       {/* phone container */}
       <div className="relative w-full md:w-[420px] md:h-[860px] h-[100dvh] md:rounded-[3rem] overflow-hidden md:border md:border-white/10 md:shadow-float bg-background">
+        {user && (
+          <WebAlertBanner
+            key={user.id}
+            userId={user.id}
+            visible={!sheet && !drawerOpen}
+            onOpen={() => setSheet("notifications")}
+          />
+        )}
         <SideDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
