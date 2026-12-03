@@ -20,3 +20,9 @@ The web app should be responsive on desktop and mobile, with priority on mobile.
 **Why:** The user specifically requested mobile-focused responsive layouts, less wasted spacing, and nicer wrong-PIN and other error messages.
 
 **How to apply:** Check short phone viewports and error states as well as normal desktop sizes. Preserve the server's security limits and never invent an attempts-remaining count.
+
+Focus on the web app for now. Native mobile work, including closed-app notification testing, is deferred until the user asks to resume it.
+
+**Why:** The user explicitly asked to pause mobile work and focus on the web app.
+
+**How to apply:** Do not resume native mobile tasks while delivering web work. Mobile-responsive web layouts remain in scope.
